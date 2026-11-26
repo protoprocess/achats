@@ -188,6 +188,11 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    du reste de l'appli (.hs.wa) pour le texte, et la couleur de fond pour le fond. */
 .pband.nobl { background: rgba(133,79,11,.14); color: #eab676; }
 .pband b { font-family: var(--font-mono); font-weight: 600; }
+.pmails { padding: 10px 18px; display: flex; flex-direction: column; gap: 6px; border-bottom: 0.5px solid var(--border); background: var(--surface-1); font-size: 12px; }
+.pmails-t { font-size: 10px; font-weight: 500; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); }
+.pmail { color: var(--pp-blue); text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.pmail:hover { text-decoration: underline; }
+.pmail-d { color: var(--text-muted); font-family: var(--font-mono); font-size: 11px; }
 .pwatch { padding: 10px 18px; background: rgba(163,45,45,.10); border-bottom: 0.5px solid var(--border); font-size: 12px; color: #F5A0AE; }
 .pwatch ul { margin: 5px 0 0 16px; }
 .pwatch li { margin-top: 3px; }
@@ -502,8 +507,18 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    et la ligne affichait quand meme 14 sur 14. Valider sans y toucher la soldait, et la piece
    manquante disparaissait du radar. Get Reception v1.4 envoie desormais source_prefill
    'backorder' avec la date annoncee ; la ligne arrive a 0 et porte un badge qui dit pourquoi. */
-const APP_VERSION = "3.7";
-const APP_DATE = "17/11/2026";
+/* 3.8 (26/11/2026) : bouton vers les mails du fournisseur dans « J'ai le colis en main ».
+   POURQUOI : colis Farnell SO2611-608 (Jerome, 26/11). Le BL Farnell 21916046 etait arrive
+   et bien rattache a l'affaire, mais l'IA n'avait pas su le lire (reponse coupee) : l'ecran
+   disait « aucun bon de livraison » et personne ne voyait le mail. Get Reception v1.5 envoie
+   pour chaque colis les 4 mails les plus recents de son fournisseur pour cette affaire
+   (table mails_fournisseurs) ; le panneau en fait des liens qui ouvrent le mail dans la
+   boite cablage1. Le BL s'y trouve : dans le corps (Farnell, RS) ou en PDF joint (Mouser).
+   Le lien choisit le compte cablage1 : il faut que ce compte soit ajoute dans Gmail sur le
+   poste (photo du compte > Ajouter un autre compte), sans quitter le compte habituel. */
+const APP_VERSION = "3.8";
+const APP_DATE = "26/11/2026";
+const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
 document.getElementById('hdr-version').textContent = `v${APP_VERSION} — ${APP_DATE}`;
 
@@ -966,6 +981,10 @@ function chgQtyReception(cardId, idx, val, attendu) {
 
    Pas de nouvelle plomberie : mêmes webhooks, mêmes données, un panneau plus large. */
 
+function escTxt(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
 let COLIS_OUVERT = null;
 const COLIS_COMPTE = {};   // cardId -> le colis a été contrôlé en main
 
@@ -1003,6 +1022,7 @@ function renderPanneauColis(cardId) {
   const colisN2 = c.colisN2 || [];
   const nbAnnoncees = lignes.filter(l => l.annonce != null).length;
   const avecBl = bls.length > 0 || nbAnnoncees > 0 || colisN2.length > 0;
+  const mails = Array.isArray(c.mailsFournisseur) ? c.mailsFournisseur.filter(m => m && m.id) : [];
 
   const bandeau = avecBl
     ? `<div class="pband bl">
@@ -1010,7 +1030,17 @@ function renderPanneauColis(cardId) {
          ${colisN2.length > 1 ? `<span style="color:var(--text-muted)">${colisN2.length} colis connus chez ce fournisseur</span>` : ''}
          <span><b>${nbAnnoncees}</b> ligne${nbAnnoncees > 1 ? 's' : ''} annoncée${nbAnnoncees > 1 ? 's' : ''} sur ${total}</span>
        </div>`
-    : `<div class="pband nobl"><i class="ti ti-mail-off" aria-hidden="true"></i> Aucun bon de livraison rattaché à ce colis — les quantités affichées sont celles <strong>commandées</strong>, pas celles annoncées par le fournisseur.</div>`;
+    : (mails.length
+      ? `<div class="pband nobl"><i class="ti ti-mail-exclamation" aria-hidden="true"></i> Le bon de livraison n'a pas été lu automatiquement. Les quantités affichées sont celles <strong>commandées</strong> : ouvrez le mail du fournisseur ci-dessous pour comparer.</div>`
+      : `<div class="pband nobl"><i class="ti ti-mail-off" aria-hidden="true"></i> Aucun bon de livraison rattaché à ce colis — les quantités affichées sont celles <strong>commandées</strong>, pas celles annoncées par le fournisseur.</div>`);
+
+  // 3.8 : les mails du fournisseur pour cette affaire, du plus récent au plus ancien.
+  const blocMails = mails.length
+    ? `<div class="pmails">
+         <span class="pmails-t"><i class="ti ti-mail" aria-hidden="true"></i> Mails ${escTxt(c.fournisseur || 'du fournisseur')} pour cette affaire</span>
+         ${mails.map(m => `<a class="pmail" href="https://mail.google.com/mail/u/?authuser=${encodeURIComponent(BOITE_FOURNISSEURS)}#all/${encodeURIComponent(m.id)}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> ${escTxt(m.sujet || 'Mail sans objet')}${m.date ? ` <span class="pmail-d">${escTxt(m.date)}</span>` : ''}</a>`).join('')}
+       </div>`
+    : '';
 
   // Les points à regarder : ce que le fournisseur annonce en moins, et ce qu'il
   // n'annonce pas du tout alors qu'il annonce le reste. Rien d'autre : une liste
@@ -1065,6 +1095,7 @@ function renderPanneauColis(cardId) {
       <button class="btn-s" onclick="fermerPanneauColis()"><i class="ti ti-x" aria-hidden="true"></i> Fermer</button>
     </div>
     ${bandeau}
+    ${blocMails}
     ${bandeauWatch}
     <table class="lt3">
       <thead><tr>
