@@ -516,7 +516,12 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    boite cablage1. Le BL s'y trouve : dans le corps (Farnell, RS) ou en PDF joint (Mouser).
    Le lien choisit le compte cablage1 : il faut que ce compte soit ajoute dans Gmail sur le
    poste (photo du compte > Ajouter un autre compte), sans quitter le compte habituel. */
-const APP_VERSION = "3.8";
+/* 3.9 (26/11/2026) : un seul mail par colis quand il n'y a pas de doute (choix d'Olivier).
+   Get Reception v1.6 ne garde que le dernier mail d'expedition de chaque colis (un par n de
+   suivi, limite aux colis encore attendus) et marque ces mails « unique ». Le bloc dit alors
+   « Mail d'expedition de ce colis » ; sinon il reste « Mails <fournisseur> pour cette affaire ».
+   Pour DigiKey, le BL vient maintenant de l'API DigiKey (workflow Achats - BL DigiKey par API). */
+const APP_VERSION = "3.9";
 const APP_DATE = "26/11/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -1023,6 +1028,7 @@ function renderPanneauColis(cardId) {
   const nbAnnoncees = lignes.filter(l => l.annonce != null).length;
   const avecBl = bls.length > 0 || nbAnnoncees > 0 || colisN2.length > 0;
   const mails = Array.isArray(c.mailsFournisseur) ? c.mailsFournisseur.filter(m => m && m.id) : [];
+  const mailsUniques = mails.length > 0 && mails.every(m => m.unique === true);
 
   const bandeau = avecBl
     ? `<div class="pband bl">
@@ -1037,7 +1043,7 @@ function renderPanneauColis(cardId) {
   // 3.8 : les mails du fournisseur pour cette affaire, du plus récent au plus ancien.
   const blocMails = mails.length
     ? `<div class="pmails">
-         <span class="pmails-t"><i class="ti ti-mail" aria-hidden="true"></i> Mails ${escTxt(c.fournisseur || 'du fournisseur')} pour cette affaire</span>
+         <span class="pmails-t"><i class="ti ti-mail" aria-hidden="true"></i> ${mailsUniques ? (mails.length > 1 ? `Mails d'expédition ${escTxt(c.fournisseur || '')} (un par colis)` : `Mail d'expédition de ce colis`) : `Mails ${escTxt(c.fournisseur || 'du fournisseur')} pour cette affaire`}</span>
          ${mails.map(m => `<a class="pmail" href="https://mail.google.com/mail/u/?authuser=${encodeURIComponent(BOITE_FOURNISSEURS)}#all/${encodeURIComponent(m.id)}" target="_blank" rel="noopener"><i class="ti ti-external-link" aria-hidden="true"></i> ${escTxt(m.sujet || 'Mail sans objet')}${m.date ? ` <span class="pmail-d">${escTxt(m.date)}</span>` : ''}</a>`).join('')}
        </div>`
     : '';
