@@ -11,6 +11,11 @@
    retrouve le MPN (webhook séparé achats-ref-inverse, FabStory non touché) : MPN rempli en gris s il est vide,
    fournisseur aligné sur le distributeur trouvé. Comparaison stricte de la réf (311-1.00K ≠ 311-10.0K).
 
+   v1.6 (27/11/2026, décision Olivier, cas HORIBA SO2611-602 U8) : ÉQUIVALENT DÉJÀ VALIDÉ PAR LE CLIENT. Une ligne peut
+   porter mpnPropose (+ equivalentsValides [{ mpn, le }]) : le MPN est pré-rempli (en blanc, c'est un choix validé), les
+   offres DigiKey / Mouser sont cherchées sur ce MPN, et un bloc vert rappelle ce que le client a accepté (un bouton
+   par équivalent quand il y en a plusieurs). La réf fournisseur se cherche seule comme d'habitude.
+
    Une seule fenêtre pour les onglets Achats et En attente :
      - offres Mouser / DigiKey (webhook fabstory-ref-info)
      - « Liens fournisseur MPN » (recherche du MPN chez les distributeurs)
@@ -35,7 +40,7 @@
    ============================================================ */
 (function(){
   'use strict';
-  const VERSION = '1.5';
+  const VERSION = '1.6';
   const REF_INVERSE_URL = 'https://protoprocess.app.n8n.cloud/webhook/achats-ref-inverse';
 
   const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -170,6 +175,9 @@
       const cible = l.mpn || l.ipn || '';
       const spec = specDepuisIpn(l.ipn);
       const fournActuel = String(l.fournisseur||'').replace(/^\?/, '').trim();
+      /* v1.6 : équivalents déjà validés par le client */
+      const eqVal = Array.isArray(l.equivalentsValides) ? l.equivalentsValides.filter(e => e && e.mpn) : [];
+      const jjEq = x => { const t = String(x || '').slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t.split('-').reverse().join('/') : ''; };
       const fournConnu = FOURNISSEURS.find(([v]) => v !== '__autre' && (v.toLowerCase() === fournActuel.toLowerCase() || v.toLowerCase().indexOf(fournActuel.toLowerCase()) === 0 && fournActuel));
       const stockInfo = (cfg.stock && Object.keys(cfg.stock).length) ? cfg.stock : null;
       const caseSup = cfg.caseSupplementaire;
@@ -184,7 +192,10 @@
         +   '<button class="btn" style="padding:2px 8px;" id="pp-cf-x" title="Fermer"><i class="ti ti-x" aria-hidden="true"></i></button></div>'
         + '<div style="font-size:12px; color:var(--text2); margin-bottom:14px;">' + esc(l.so) + ' · <span style="font-family:var(--mono);">' + esc(cible) + '</span>'
         +   (fournActuel ? ' · actuellement <b>' + esc(fournActuel) + '</b>' : '') + '</div>'
-        + bloc('Offres DigiKey / Mouser', '<div id="pp-cf-offres" style="font-size:12px; color:var(--text3);">Recherche des offres…</div>')
+        + (eqVal.length ? bloc('<span style="color:var(--green);">Équivalent déjà validé par le client</span>',
+            '<div style="font-size:12px; color:var(--text2); margin-bottom:6px;">Validé pour tous ses projets : à prendre seulement si <span style="font-family:var(--mono);">' + esc(l.mpn || '') + '</span> n\'est pas disponible.</div>'
+          + '<div style="display:flex; gap:6px; flex-wrap:wrap;">' + eqVal.map(e => '<button class="btn" data-eqmpn="' + esc(e.mpn) + '" style="padding:3px 9px; font-size:12px; font-family:var(--mono); color:var(--green); border-color:var(--green);">' + esc(e.mpn) + (jjEq(e.le) ? ' <span style="font-family:inherit; opacity:.75;">· ' + esc(jjEq(e.le)) + '</span>' : '') + '</button>').join('') + '</div>') : '')
+        + bloc('Offres DigiKey / Mouser' + (l.mpnPropose ? ' <span style="font-weight:400; font-family:var(--mono);">· ' + esc(l.mpnPropose) + '</span>' : ''), '<div id="pp-cf-offres" style="font-size:12px; color:var(--text3);">Recherche des offres…</div>')
         + bloc('Chercher ce MPN ailleurs', '<div style="display:flex; gap:6px; flex-wrap:wrap;">' + (cible ? liens(cible) : '<span style="font-size:12px; color:var(--text3);">pas de MPN sur la ligne</span>') + '</div>')
         + (spec ? bloc('Chercher un équivalent par spec <span style="margin-left:6px; background:var(--surface); border:1px solid var(--border2); border-radius:20px; padding:2px 10px; font-family:var(--mono); font-size:12px; font-weight:400; color:var(--text);">' + esc(spec) + '</span>',
                        '<div style="display:flex; gap:6px; flex-wrap:wrap;">' + liens(spec) + '</div>') : '')
@@ -266,6 +277,10 @@
       elF.addEventListener('change', () => { majAutre(); majRef(); });
       elFA.addEventListener('change', majRef);
       let tMpn = null; elM.addEventListener('input', () => { clearTimeout(tMpn); tMpn = setTimeout(majRef, 500); });
+      /* v1.6 : MPN validé par le client pré-rempli (en blanc : c'est un choix, pas une devinette) */
+      const poserEq = m => { elM.value = m; elM.style.color = 'var(--text)'; mpnManuel = true; refManuelle = false; elRef.value = ''; majRef(); };
+      if (l.mpnPropose) { elM.value = l.mpnPropose; elM.style.color = 'var(--text)'; mpnManuel = true; }
+      document.querySelectorAll('#pp-cf-fond button[data-eqmpn]').forEach(b => b.onclick = () => poserEq(b.dataset.eqmpn));
       majRef();
 
       /* IPN : présence dans le stock PP (info, non bloquant) */
@@ -281,10 +296,10 @@
       elI.addEventListener('input', majIpn);
 
       /* Offres : chargées après rendu, bouton « Choisir » pré-remplit fournisseur + réf */
-      offres(cfg.refInfoUrl, l.mpn).then(off => {
+      offres(cfg.refInfoUrl, l.mpnPropose || l.mpn).then(off => {
         const zone = $('pp-cf-offres'); if (!zone) return;
         const best = meilleures(off);
-        zone.innerHTML = best.length ? best.map(x => offreHtml(x, l.mpn)).join('') : '<span>Aucune offre Mouser / DigiKey' + (l.mpn ? '' : ' (pas de MPN sur la ligne)') + '.</span>';
+        zone.innerHTML = best.length ? best.map(x => offreHtml(x, l.mpnPropose || l.mpn)).join('') : '<span>Aucune offre Mouser / DigiKey' + ((l.mpnPropose || l.mpn) ? '' : ' (pas de MPN sur la ligne)') + '.</span>';
         zone.querySelectorAll('button[data-choisir]').forEach(b => b.onclick = () => { elF.value = b.dataset.choisir; majAutre(); elRef.value = b.dataset.spn || ''; elRef.style.color = 'var(--text)'; refManuelle = !!elRef.value; $('pp-cf-ref-info').textContent = 'Réf reprise de l\'offre.'; });
       });
 
