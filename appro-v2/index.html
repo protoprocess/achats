@@ -521,8 +521,13 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    suivi, limite aux colis encore attendus) et marque ces mails « unique ». Le bloc dit alors
    « Mail d'expedition de ce colis » ; sinon il reste « Mails <fournisseur> pour cette affaire ».
    Pour DigiKey, le BL vient maintenant de l'API DigiKey (workflow Achats - BL DigiKey par API). */
-const APP_VERSION = "3.9";
-const APP_DATE = "26/11/2026";
+/* 3.10 (01/12/2026) : une feuille achat illisible ne vide plus l'ecran.
+   Le 01/12 a 15h59, Google ne repondait plus sur la feuille achat de SO2611-610 : tout
+   l'onglet Reception tombait (0 colis, « Failed to fetch »). Get Reception v1.7 saute la
+   feuille qui ne repond pas en 15 s et la liste dans sosIllisibles ; un bandeau la nomme ici,
+   avec un lien vers la feuille. Ses colis n'apparaissent pas tant qu'elle n'est pas lue. */
+const APP_VERSION = "3.10";
+const APP_DATE = "01/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
 document.getElementById('hdr-version').textContent = `v${APP_VERSION} — ${APP_DATE}`;
@@ -757,6 +762,8 @@ const WEBHOOK_RECEPTION = 'https://protoprocess.app.n8n.cloud/webhook/v2-get-rec
 const WEBHOOK_VALIDER = 'https://protoprocess.app.n8n.cloud/webhook/v2-valider-reception';
 
 let RECEPTION_DATA = [];
+// 3.10 : affaires dont la feuille achat n'a pas pu etre lue (Get Reception v1.7).
+let RECEPTION_ILLISIBLES = [];
 const RECEPTION_ETAT = {};
 let ECART_EN_ATTENTE = null;
 // 3.3 : compte rendu de la derniere validation (entrees en stock, lignes non ecrites).
@@ -794,6 +801,7 @@ async function chargerReception() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     RECEPTION_DATA = data.colis || [];
+    RECEPTION_ILLISIBLES = data.sosIllisibles || [];
     peuplerFiltreFournisseurReception(RECEPTION_DATA);
     renderReception();
   } catch (err) {
@@ -1144,6 +1152,21 @@ function validerDepuisPanneau(cardId) {
   validerReceptionClick(cardId);
 }
 
+// 3.10 : bandeau des feuilles achat illisibles. Leurs colis manquent a l'ecran :
+// il faut que ca se voie, sinon on croit qu'il n'y a rien a recevoir pour ces affaires.
+function bandeauIllisibles() {
+  if (!RECEPTION_ILLISIBLES.length) return '';
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const liens = RECEPTION_ILLISIBLES.map(x => {
+    const nom = esc(x.so) + (x.client ? ' (' + esc(x.client) + ')' : '');
+    return x.urlAppro
+      ? `<a href="${esc(x.urlAppro)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline" title="${esc(x.erreur)}">${nom}</a>`
+      : `<span title="${esc(x.erreur)}">${nom}</span>`;
+  }).join(', ');
+  const n = RECEPTION_ILLISIBLES.length;
+  return `<div class="alrt"><i class="ti ti-file-alert" style="font-size:14px" aria-hidden="true"></i> ${n} feuille${n > 1 ? 's' : ''} achat illisible${n > 1 ? 's' : ''} : ${liens}. Ses colis ne sont pas affichés. Ouvrir la feuille puis Actualiser une fois.</div>`;
+}
+
 function renderReception() {
   const body = document.getElementById('rec-body');
   const banner = document.getElementById('rec-alert-banner');
@@ -1174,7 +1197,7 @@ function renderReception() {
 
   banner.innerHTML = (retards.length
     ? `<div class="alrt"><i class="ti ti-alert-triangle" style="font-size:14px" aria-hidden="true"></i> ${retards.length} colis en retard — J+7 dépassé sans réception confirmée</div>`
-    : '') + RECEPTION_AVIS;
+    : '') + bandeauIllisibles() + RECEPTION_AVIS;
 
   cnt.textContent = colis.length + ' colis en cours de réception';
 
