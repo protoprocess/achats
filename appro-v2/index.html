@@ -526,7 +526,12 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    l'onglet Reception tombait (0 colis, « Failed to fetch »). Get Reception v1.7 saute la
    feuille qui ne repond pas en 15 s et la liste dans sosIllisibles ; un bandeau la nomme ici,
    avec un lien vers la feuille. Ses colis n'apparaissent pas tant qu'elle n'est pas lue. */
-const APP_VERSION = "3.10";
+/* 3.11 (01/12/2026, demande d'Olivier) : messages d'erreur qui disent quoi faire.
+   Bandeau feuille illisible : le diagnostic (delai depasse, Google indisponible, quota,
+   onglet introuvable, acces refuse) et le geste qui debloque souvent (ouvrir la feuille pour
+   forcer sa mise a jour, puis UNE seule actualisation). Ecran qui ne charge pas du tout :
+   ne pas actualiser en boucle, chaque clic relance un chargement de plus (6 empiles le 01/12). */
+const APP_VERSION = "3.11";
 const APP_DATE = "01/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -805,7 +810,12 @@ async function chargerReception() {
     peuplerFiltreFournisseurReception(RECEPTION_DATA);
     renderReception();
   } catch (err) {
-    body.innerHTML = `<div class="errbox"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Impossible de charger les données (${err.message}).</div>`;
+    // 3.11 : un message qui dit quoi faire. Le 01/12, « Failed to fetch » seul a conduit a
+    // actualiser en boucle : 6 chargements empiles qui se genaient entre eux.
+    body.innerHTML = `<div class="errbox" style="display:flex;gap:7px;align-items:flex-start"><i class="ti ti-alert-triangle" style="margin-top:2px" aria-hidden="true"></i> <div>`
+      + `<b>Le chargement n'a pas abouti</b> (plus de 100 s ou serveur injoignable${err && err.message ? ' : ' + String(err.message).replace(/[<>&]/g, '') : ''}).<br>`
+      + `N'actualise pas en boucle : chaque clic relance un chargement de plus.<br>`
+      + `Attends 2 minutes puis clique <b>une seule fois</b> sur Actualiser. Si ça recommence : préviens Olivier.</div></div>`;
   }
 }
 
@@ -1154,17 +1164,37 @@ function validerDepuisPanneau(cardId) {
 
 // 3.10 : bandeau des feuilles achat illisibles. Leurs colis manquent a l'ecran :
 // il faut que ca se voie, sinon on croit qu'il n'y a rien a recevoir pour ces affaires.
+// 3.11 : diagnostic lisible + geste conseille, selon l'erreur renvoyee par Get Reception.
+function diagnosticIllisible(erreur) {
+  const e = String(erreur || '');
+  if (/timeout|ECONNABORTED|ETIMEDOUT|ESOCKETTIMEDOUT/i.test(e)) return { texte: "Google n'a pas répondu en 15 s (délai dépassé)", ouvrir: true };
+  if (/503|unavailable/i.test(e)) return { texte: 'Google a renvoyé une erreur 503 (service indisponible)', ouvrir: true };
+  if (/429|quota|rate limit/i.test(e)) return { texte: 'Google limite les lectures en ce moment (quota dépassé)', ouvrir: false };
+  if (/parse range|404|not found/i.test(e)) return { texte: "l'onglet « Scénario de sourcing 1 » est introuvable dans la feuille", onglet: true };
+  if (/403|permission|forbidden/i.test(e)) return { texte: 'accès refusé à la feuille', acces: true };
+  return { texte: 'erreur Google' + (e ? ' : ' + e : ''), ouvrir: true };
+}
+
 function bandeauIllisibles() {
   if (!RECEPTION_ILLISIBLES.length) return '';
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-  const liens = RECEPTION_ILLISIBLES.map(x => {
-    const nom = esc(x.so) + (x.client ? ' (' + esc(x.client) + ')' : '');
-    return x.urlAppro
-      ? `<a href="${esc(x.urlAppro)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline" title="${esc(x.erreur)}">${nom}</a>`
-      : `<span title="${esc(x.erreur)}">${nom}</span>`;
-  }).join(', ');
-  const n = RECEPTION_ILLISIBLES.length;
-  return `<div class="alrt"><i class="ti ti-file-alert" style="font-size:14px" aria-hidden="true"></i> ${n} feuille${n > 1 ? 's' : ''} achat illisible${n > 1 ? 's' : ''} : ${liens}. Ses colis ne sont pas affichés. Ouvrir la feuille puis Actualiser une fois.</div>`;
+  return RECEPTION_ILLISIBLES.map(x => {
+    const d = diagnosticIllisible(x.erreur);
+    const titre = esc(x.so) + (x.client ? ' (' + esc(x.client) + (x.carte ? ', ' + esc(x.carte) : '') + ')' : '');
+    const lien = x.urlAppro
+      ? `<a href="${esc(x.urlAppro)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;font-weight:600">la feuille ${esc(x.so)}</a>`
+      : `la feuille ${esc(x.so)}`;
+    let geste;
+    if (d.onglet) geste = `Ouvre ${lien} et vérifie que l'onglet « Scénario de sourcing 1 » existe et porte exactement ce nom, puis clique une fois sur Actualiser.`;
+    else if (d.acces) geste = `Vérifie que ${lien} est bien dans le dossier Appro et partagée avec le compte Proto Process. Si ça persiste : préviens Olivier.`;
+    else if (!d.ouvrir) geste = `Attends 2 minutes puis clique une seule fois sur Actualiser.`;
+    else geste = `Ouvre ${lien} pour forcer sa mise à jour, ça la débloque souvent. Puis clique <b>une seule fois</b> sur Actualiser.`;
+    return `<div class="alrt" style="align-items:flex-start"><i class="ti ti-file-alert" style="font-size:14px;margin-top:2px" aria-hidden="true"></i><div>`
+      + `<b>Feuille achat illisible : ${titre}</b><br>`
+      + `Diagnostic : ${esc(d.texte)}. Ses colis ne sont pas affichés.<br>`
+      + `→ ${geste}${d.acces ? '' : ' Si ça persiste : préviens Olivier.'}`
+      + `</div></div>`;
+  }).join('');
 }
 
 function renderReception() {
