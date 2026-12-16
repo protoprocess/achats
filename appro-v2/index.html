@@ -531,8 +531,13 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    onglet introuvable, acces refuse) et le geste qui debloque souvent (ouvrir la feuille pour
    forcer sa mise a jour, puis UNE seule actualisation). Ecran qui ne charge pas du tout :
    ne pas actualiser en boucle, chaque clic relance un chargement de plus (6 empiles le 01/12). */
-const APP_VERSION = "3.11";
-const APP_DATE = "01/12/2026";
+/* 3.12 — 16/12/2026 : bouton « Imprimer les étiquettes » sur le colis « Stock à sortir »
+   (TSC TX600, Olivier). Une étiquette par ligne : IPN + qté ; sans IPN → MPN + qté ;
+   client MPN imposé → IPN + MPN + qté. Quantité = celle saisie dans « Reçu » si on l'a
+   touchée, sinon la quantité attendue. Format dans ETIQ_FORMAT (rouleau actuel 38×30,
+   5 mm perdus en haut ; passer à 51×25 à réception des nouveaux rouleaux). */
+const APP_VERSION = "3.12";
+const APP_DATE = "16/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
 document.getElementById('hdr-version').textContent = `v${APP_VERSION} — ${APP_DATE}`;
@@ -969,12 +974,77 @@ function renderCarteReception(c) {
         <div class="cft">
           <span class="cfm">${c.statut || ''}${lienAppro}</span>
           <div class="cfb">
+            ${c.isInventory ? `<button class="btn-s" onclick="imprimerEtiquettesStock('${cardId}')" title="Une étiquette par ligne, sur l'imprimante TSC"><i class="ti ti-printer" aria-hidden="true"></i> Imprimer les étiquettes</button>` : ''}
             <button class="${alerteBl ? 'btn-p' : 'btn-s'}" onclick="ouvrirPanneauColis('${cardId}')"><i class="ti ti-package-import" aria-hidden="true"></i> J'ai le colis en main</button>
             <button class="${alerteBl ? 'btn-s' : 'btn-p'}" id="vbtn-${cardId}" onclick="validerReceptionClick('${cardId}')"><i class="ti ti-check" aria-hidden="true"></i> Valider la réception</button>
           </div>
         </div>
       </div>
     </div>`;
+}
+
+/* ===== 3.12 — Étiquettes de sortie de stock (TSC TX600) =====================
+   Le format se change ICI seulement. Rouleau actuel : 38 mm de large × 30 mm de
+   haut, dont 5 mm perdus en haut. Rouleau à venir : 51 × 25, rien de perdu :
+   const ETIQ_FORMAT = { largeur: 51, hauteur: 25, perduHaut: 0 };
+   Côté pilote Windows TSC, le format de papier doit être le même (largeur × hauteur). */
+const ETIQ_FORMAT = { largeur: 38, hauteur: 30, perduHaut: 5 };
+
+function etiqEchapper(t) {
+  return String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+}
+
+// Taille de police (mm) pour qu'une référence tienne sur une ligne ; en dessous du
+// minimum, on garde le minimum et le texte passe à la ligne sur les tirets.
+function etiqTaille(texte, max) {
+  const utile = ETIQ_FORMAT.largeur - 3;            // 1,5 mm de marge de chaque côté
+  const n = Math.max(String(texte).length, 1);
+  return Math.max(2.4, Math.min(max, utile / (0.72 * n)));
+}
+
+function imprimerEtiquettesStock(cardId) {
+  const c = RECEPTION_DATA.find(x => cardKeyReception(x) === cardId);
+  if (!c) return;
+  const strict = c.mpnStrict === true;
+  const etiquettes = c.lignes.map((l, idx) => {
+    const cle = cardId + '_' + idx;
+    const qte = RECEPTION_ETAT[cle] !== undefined ? RECEPTION_ETAT[cle] : l.attendu;
+    const ipn = (l.ipn || '').trim();
+    const mpn = (l.mpn || '').trim();
+    let refs;
+    if (strict) refs = [ipn, mpn && mpn !== ipn ? mpn : ''].filter(Boolean);
+    else refs = [ipn || mpn];
+    refs = refs.filter(Boolean);
+    if (!refs.length) refs = ['(sans réf.)'];
+    const maxRef = refs.length > 1 ? 4.2 : 5.5;
+    const lignesRef = refs.map(r => `<div class="ref" style="font-size:${etiqTaille(r, maxRef).toFixed(2)}mm">${etiqEchapper(r)}</div>`).join('');
+    return `<div class="etiq"><div class="zone">${lignesRef}<div class="qte">Qté&nbsp;: ${etiqEchapper(qte)}</div></div></div>`;
+  });
+  if (!etiquettes.length) { toast('Aucune ligne à étiqueter', 'terr'); return; }
+
+  const F = ETIQ_FORMAT;
+  const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Étiquettes ${etiqEchapper(c.so)}</title><style>
+    @page { size: ${F.largeur}mm ${F.hauteur}mm; margin: 0; }
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: ${F.largeur}mm; }
+    body { font-family: Arial, Helvetica, sans-serif; color: #000; }
+    .etiq { width: ${F.largeur}mm; height: ${F.hauteur}mm; padding-top: ${F.perduHaut}mm; overflow: hidden; page-break-after: always; break-after: page; }
+    .etiq:last-child { page-break-after: auto; break-after: auto; }
+    .zone { height: ${F.hauteur - F.perduHaut}mm; padding: 1mm 1.5mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 1mm; }
+    .ref { font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+    .qte { font-size: 4.2mm; font-weight: 700; }
+  </style></head><body>${etiquettes.join('')}</body></html>`;
+
+  // Impression par un cadre invisible : pas d'onglet en plus, la fenêtre d'impression
+  // s'ouvre directement (choisir la TSC TX600 la première fois, Chrome s'en souvient).
+  const ancien = document.getElementById('etiq-frame');
+  if (ancien) ancien.remove();
+  const fr = document.createElement('iframe');
+  fr.id = 'etiq-frame';
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(fr);
+  fr.onload = () => { setTimeout(() => { fr.contentWindow.focus(); fr.contentWindow.print(); }, 150); };
+  fr.srcdoc = doc;
 }
 
 function chgQtyReception(cardId, idx, val, attendu) {
