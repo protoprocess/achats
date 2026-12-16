@@ -542,7 +542,9 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    largeur si elle est longue, sans descendre sous 3,6 mm de haut (demande d'Olivier). */
 /* 3.15 — 16/12/2026 : étiquettes, rotation réglable (?etiqrot=90 / 270 / 0) car le
    pilote TSC imprimait d'un quart de tour, même en changeant l'orientation du pilote. */
-const APP_VERSION = "3.15";
+/* 3.16 — 16/12/2026 : étiquettes, plus jamais 2 pages par étiquette (hauteur un peu sous
+   la page) et calage réglable sur le poste (?etiqy= / ?etiqx= en mm). */
+const APP_VERSION = "3.16";
 const APP_DATE = "16/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -1006,6 +1008,18 @@ const ETIQ_ROTATION = (() => {
     return v !== null ? parseInt(v, 10) : 0;
   } catch (e) { return 0; }
 })();
+// 3.16 : calage en mm, réglable sur le poste sans republier.
+// ?etiqy=-3 remonte le texte de 3 mm (positif = descend), ?etiqx=1 décale à droite.
+function etiqReglage(nom, cle) {
+  try {
+    const q = new URLSearchParams(location.search).get(nom);
+    if (q !== null && /^-?\d+(\.\d+)?$/.test(q)) localStorage.setItem(cle, q);
+    const v = parseFloat(localStorage.getItem(cle));
+    return isNaN(v) ? 0 : Math.max(-15, Math.min(15, v));
+  } catch (e) { return 0; }
+}
+const ETIQ_DECAL_Y = etiqReglage('etiqy', 'etiqDecalY');
+const ETIQ_DECAL_X = etiqReglage('etiqx', 'etiqDecalX');
 
 function etiqEchapper(t) {
   return String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -1053,11 +1067,11 @@ function imprimerEtiquettesStock(cardId) {
   const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Étiquettes ${etiqEchapper(c.so)}</title><style>
     @page { size: ${pageL}mm ${pageH}mm; margin: 0; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { width: ${pageL}mm; }
+    html, body { width: ${pageL}mm; overflow: hidden; }
     body { font-family: Arial, Helvetica, sans-serif; color: #000; }
-    .etiq { position: relative; width: ${pageL}mm; height: ${pageH}mm; overflow: hidden; page-break-after: always; break-after: page; }
+    .etiq { position: relative; width: ${pageL}mm; height: ${(pageH - 0.6).toFixed(1)}mm; overflow: hidden; page-break-after: always; break-after: page; }
     .etiq:last-child { page-break-after: auto; break-after: auto; }
-    .tour { position: absolute; left: 50%; top: 50%; width: ${F.largeur}mm; height: ${F.hauteur}mm; padding-top: ${F.perduHaut}mm; transform: translate(-50%, -50%) rotate(${ETIQ_ROTATION}deg); }
+    .tour { position: absolute; left: 50%; top: 50%; width: ${F.largeur}mm; height: ${F.hauteur}mm; padding-top: ${F.perduHaut}mm; transform: translate(calc(-50% + ${ETIQ_DECAL_X}mm), calc(-50% + ${ETIQ_DECAL_Y}mm)) rotate(${ETIQ_ROTATION}deg); }
     .zone { height: ${F.hauteur - F.perduHaut}mm; padding: 1mm 1.5mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 0.6mm; }
     .ref { display: block; overflow: visible; }
     .ref text { font-family: Arial, Helvetica, sans-serif; font-weight: 700; fill: #000; }
