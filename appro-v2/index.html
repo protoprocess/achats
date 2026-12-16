@@ -547,7 +547,9 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
 /* 3.17 — 16/12/2026 : étiquettes, page 30 × 38 en portrait et texte tourné de 90° par
    défaut (l'étiquette est en portrait dans l'imprimante, Olivier). Réglages de test
    précédents oubliés (nouvelles clés). */
-const APP_VERSION = "3.17";
+/* 3.18 — 16/12/2026 : étiquettes dessinées en SVG au millimètre (page 30 × 38, texte
+   tourné d'un bloc) : la quantité était décalée et coupée sur le poste réception. */
+const APP_VERSION = "3.18";
 const APP_DATE = "16/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -1046,44 +1048,48 @@ function imprimerEtiquettesStock(cardId) {
   const c = RECEPTION_DATA.find(x => cardKeyReception(x) === cardId);
   if (!c) return;
   const strict = c.mpnStrict === true;
+  const F = ETIQ_FORMAT;
+  const L = F.largeur, H = F.hauteur, utile = L - 3;
+  const tourne = ETIQ_ROTATION === 90 || ETIQ_ROTATION === 270;
+  const pageL = tourne ? H : L, pageH = tourne ? L : H;
+  // 3.18 : chaque étiquette est UN dessin SVG à la taille exacte de la page, avec les
+  // textes placés au millimètre dans un cadre « sens de lecture » 38 × 30, puis tourné
+  // d'un bloc. Plus de mise en page du navigateur (flex, transform CSS) qui variait
+  // d'un poste à l'autre.
+  const cadre = ETIQ_ROTATION === 90 ? `translate(${pageL},0) rotate(90)`
+    : ETIQ_ROTATION === 270 ? `translate(0,${pageH}) rotate(-90)` : '';
   const etiquettes = c.lignes.map((l, idx) => {
     const cle = cardId + '_' + idx;
     const qte = RECEPTION_ETAT[cle] !== undefined ? RECEPTION_ETAT[cle] : l.attendu;
     const ipn = (l.ipn || '').trim();
     const mpn = (l.mpn || '').trim();
-    let refs;
-    if (strict) refs = [ipn, mpn && mpn !== ipn ? mpn : ''].filter(Boolean);
-    else refs = [ipn || mpn];
+    let refs = strict ? [ipn, mpn && mpn !== ipn ? mpn : ''] : [ipn || mpn];
     refs = refs.filter(Boolean);
     if (!refs.length) refs = ['(sans réf.)'];
     const maxRef = refs.length > 1 ? 4 : 5.5;
-    const utile = ETIQ_FORMAT.largeur - 3;
-    const lignesRef = refs.map(r => {
-      const t = etiqTaille(r, maxRef), h = t * 1.15;
-      return `<svg class="ref" width="${utile}mm" height="${h.toFixed(2)}mm" viewBox="0 0 ${utile} ${h.toFixed(2)}"><text x="${utile / 2}" y="${(h / 2).toFixed(2)}" font-size="${t.toFixed(2)}" data-max="${utile}" text-anchor="middle" dominant-baseline="central">${etiqEchapper(r)}</text></svg>`;
+    const lignes = refs.map(r => ({ t: r, taille: etiqTaille(r, maxRef) }));
+    lignes.push({ t: 'Qté : ' + qte, taille: refs.length > 1 ? 3.6 : 4.2 });
+    const ecart = 0.9;
+    const total = lignes.reduce((sm, x) => sm + x.taille * 1.15, 0) + ecart * (lignes.length - 1);
+    let y = F.perduHaut + (H - F.perduHaut - total) / 2 + ETIQ_DECAL_Y;
+    const textes = lignes.map(x => {
+      const h = x.taille * 1.15, yc = y + h / 2; y += h + ecart;
+      return `<text x="${(L / 2 + ETIQ_DECAL_X).toFixed(2)}" y="${yc.toFixed(2)}" font-size="${x.taille.toFixed(2)}" data-max="${utile}" text-anchor="middle" dominant-baseline="central">${etiqEchapper(x.t)}</text>`;
     }).join('');
-    return `<div class="etiq"><div class="tour"><div class="zone">${lignesRef}<div class="qte">Qté&nbsp;: ${etiqEchapper(qte)}</div></div></div></div>`;
+    return `<div class="etiq"><svg width="${pageL}mm" height="${pageH}mm" viewBox="0 0 ${pageL} ${pageH}"><g transform="${cadre}">${textes}</g></svg></div>`;
   });
   if (!etiquettes.length) { toast('Aucune ligne à étiqueter', 'terr'); return; }
 
-  const F = ETIQ_FORMAT;
-  const refsMax = strict ? 2 : 1;
-  const tourne = ETIQ_ROTATION === 90 || ETIQ_ROTATION === 270;
-  const pageL = tourne ? F.hauteur : F.largeur, pageH = tourne ? F.largeur : F.hauteur;
   const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Étiquettes ${etiqEchapper(c.so)}</title><style>
     @page { size: ${pageL}mm ${pageH}mm; margin: 0; }
-    * { margin: 0; padding: 0; box-sizing: border-box; }
+    * { margin: 0; padding: 0; }
     html, body { width: ${pageL}mm; overflow: hidden; }
-    body { font-family: Arial, Helvetica, sans-serif; color: #000; }
-    .etiq { position: relative; width: ${pageL}mm; height: ${(pageH - 0.6).toFixed(1)}mm; overflow: hidden; page-break-after: always; break-after: page; }
+    .etiq { width: ${pageL}mm; height: ${(pageH - 0.6).toFixed(1)}mm; overflow: hidden; page-break-after: always; break-after: page; }
     .etiq:last-child { page-break-after: auto; break-after: auto; }
-    .tour { position: absolute; left: 50%; top: 50%; width: ${F.largeur}mm; height: ${F.hauteur}mm; padding-top: ${F.perduHaut}mm; transform: translate(calc(-50% + ${ETIQ_DECAL_X}mm), calc(-50% + ${ETIQ_DECAL_Y}mm)) rotate(${ETIQ_ROTATION}deg); }
-    .zone { height: ${F.hauteur - F.perduHaut}mm; padding: 1mm 1.5mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 0.6mm; }
-    .ref { display: block; overflow: visible; }
-    .ref text { font-family: Arial, Helvetica, sans-serif; font-weight: 700; fill: #000; }
-    .qte { font-size: ${refsMax > 1 ? 3.6 : 4.2}mm; font-weight: 700; }
+    svg { display: block; }
+    text { font-family: Arial, Helvetica, sans-serif; font-weight: 700; fill: #000; }
   </style></head><body>${etiquettes.join('')}<script>
-    document.querySelectorAll('svg.ref text').forEach(t => {
+    document.querySelectorAll('text').forEach(t => {
       const max = parseFloat(t.getAttribute('data-max'));
       if (t.getComputedTextLength() > max) { t.setAttribute('textLength', max); t.setAttribute('lengthAdjust', 'spacingAndGlyphs'); }
     });
