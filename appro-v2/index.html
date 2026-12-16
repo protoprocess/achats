@@ -540,7 +540,9 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    sur 2 lignes plutôt que de rétrécir (demande d'Olivier). */
 /* 3.14 — 16/12/2026 : étiquettes, la référence revient sur UNE ligne, resserrée en
    largeur si elle est longue, sans descendre sous 3,6 mm de haut (demande d'Olivier). */
-const APP_VERSION = "3.14";
+/* 3.15 — 16/12/2026 : étiquettes, rotation réglable (?etiqrot=90 / 270 / 0) car le
+   pilote TSC imprimait d'un quart de tour, même en changeant l'orientation du pilote. */
+const APP_VERSION = "3.15";
 const APP_DATE = "16/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -993,6 +995,17 @@ function renderCarteReception(c) {
    const ETIQ_FORMAT = { largeur: 51, hauteur: 25, perduHaut: 0 };
    Côté pilote Windows TSC, le format de papier doit être le même (largeur × hauteur). */
 const ETIQ_FORMAT = { largeur: 38, hauteur: 30, perduHaut: 5 };
+// 3.15 : rotation de l'étiquette (0, 90 ou 270). Le pilote TSC imprimait l'étiquette
+// d'un quart de tour. Réglage de test sans republier : ouvrir la page avec
+// ?etiqrot=90 ou ?etiqrot=270 (ou ?etiqrot=0) ; la valeur est gardée sur ce poste.
+const ETIQ_ROTATION = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('etiqrot');
+    if (q !== null && ['0', '90', '270'].includes(q)) localStorage.setItem('etiqRotation', q);
+    const v = localStorage.getItem('etiqRotation');
+    return v !== null ? parseInt(v, 10) : 0;
+  } catch (e) { return 0; }
+})();
 
 function etiqEchapper(t) {
   return String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -1029,19 +1042,22 @@ function imprimerEtiquettesStock(cardId) {
       const t = etiqTaille(r, maxRef), h = t * 1.15;
       return `<svg class="ref" width="${utile}mm" height="${h.toFixed(2)}mm" viewBox="0 0 ${utile} ${h.toFixed(2)}"><text x="${utile / 2}" y="${(h / 2).toFixed(2)}" font-size="${t.toFixed(2)}" data-max="${utile}" text-anchor="middle" dominant-baseline="central">${etiqEchapper(r)}</text></svg>`;
     }).join('');
-    return `<div class="etiq"><div class="zone">${lignesRef}<div class="qte">Qté&nbsp;: ${etiqEchapper(qte)}</div></div></div>`;
+    return `<div class="etiq"><div class="tour"><div class="zone">${lignesRef}<div class="qte">Qté&nbsp;: ${etiqEchapper(qte)}</div></div></div></div>`;
   });
   if (!etiquettes.length) { toast('Aucune ligne à étiqueter', 'terr'); return; }
 
   const F = ETIQ_FORMAT;
   const refsMax = strict ? 2 : 1;
+  const tourne = ETIQ_ROTATION === 90 || ETIQ_ROTATION === 270;
+  const pageL = tourne ? F.hauteur : F.largeur, pageH = tourne ? F.largeur : F.hauteur;
   const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Étiquettes ${etiqEchapper(c.so)}</title><style>
-    @page { size: ${F.largeur}mm ${F.hauteur}mm; margin: 0; }
+    @page { size: ${pageL}mm ${pageH}mm; margin: 0; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    html, body { width: ${F.largeur}mm; }
+    html, body { width: ${pageL}mm; }
     body { font-family: Arial, Helvetica, sans-serif; color: #000; }
-    .etiq { width: ${F.largeur}mm; height: ${F.hauteur}mm; padding-top: ${F.perduHaut}mm; overflow: hidden; page-break-after: always; break-after: page; }
+    .etiq { position: relative; width: ${pageL}mm; height: ${pageH}mm; overflow: hidden; page-break-after: always; break-after: page; }
     .etiq:last-child { page-break-after: auto; break-after: auto; }
+    .tour { position: absolute; left: 50%; top: 50%; width: ${F.largeur}mm; height: ${F.hauteur}mm; padding-top: ${F.perduHaut}mm; transform: translate(-50%, -50%) rotate(${ETIQ_ROTATION}deg); }
     .zone { height: ${F.hauteur - F.perduHaut}mm; padding: 1mm 1.5mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 0.6mm; }
     .ref { display: block; overflow: visible; }
     .ref text { font-family: Arial, Helvetica, sans-serif; font-weight: 700; fill: #000; }
