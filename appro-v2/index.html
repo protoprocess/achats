@@ -544,7 +544,10 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    pilote TSC imprimait d'un quart de tour, même en changeant l'orientation du pilote. */
 /* 3.16 — 16/12/2026 : étiquettes, plus jamais 2 pages par étiquette (hauteur un peu sous
    la page) et calage réglable sur le poste (?etiqy= / ?etiqx= en mm). */
-const APP_VERSION = "3.16";
+/* 3.17 — 16/12/2026 : étiquettes, page 30 × 38 en portrait et texte tourné de 90° par
+   défaut (l'étiquette est en portrait dans l'imprimante, Olivier). Réglages de test
+   précédents oubliés (nouvelles clés). */
+const APP_VERSION = "3.17";
 const APP_DATE = "16/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -996,6 +999,9 @@ function renderCarteReception(c) {
    haut, dont 5 mm perdus en haut. Rouleau à venir : 51 × 25, rien de perdu :
    const ETIQ_FORMAT = { largeur: 51, hauteur: 25, perduHaut: 0 };
    Côté pilote Windows TSC, le format de papier doit être le même (largeur × hauteur). */
+// Sens de LECTURE : 38 de long × 30, 5 mm perdus en haut. Dans l'imprimante l'étiquette
+// est en PORTRAIT (30 de large × 38 de haut) : la page est donc déclarée en 30 × 38 et
+// le texte est tourné de 90° (ETIQ_ROTATION). Pilote TSC : format 30 × 38, Portrait.
 const ETIQ_FORMAT = { largeur: 38, hauteur: 30, perduHaut: 5 };
 // 3.15 : rotation de l'étiquette (0, 90 ou 270). Le pilote TSC imprimait l'étiquette
 // d'un quart de tour. Réglage de test sans republier : ouvrir la page avec
@@ -1003,10 +1009,10 @@ const ETIQ_FORMAT = { largeur: 38, hauteur: 30, perduHaut: 5 };
 const ETIQ_ROTATION = (() => {
   try {
     const q = new URLSearchParams(location.search).get('etiqrot');
-    if (q !== null && ['0', '90', '270'].includes(q)) localStorage.setItem('etiqRotation', q);
-    const v = localStorage.getItem('etiqRotation');
-    return v !== null ? parseInt(v, 10) : 0;
-  } catch (e) { return 0; }
+    if (q !== null && ['0', '90', '270'].includes(q)) localStorage.setItem('etiqRotation2', q);
+    const v = localStorage.getItem('etiqRotation2');
+    return v !== null ? parseInt(v, 10) : 90;
+  } catch (e) { return 90; }
 })();
 // 3.16 : calage en mm, réglable sur le poste sans republier.
 // ?etiqy=-3 remonte le texte de 3 mm (positif = descend), ?etiqx=1 décale à droite.
@@ -1018,8 +1024,8 @@ function etiqReglage(nom, cle) {
     return isNaN(v) ? 0 : Math.max(-15, Math.min(15, v));
   } catch (e) { return 0; }
 }
-const ETIQ_DECAL_Y = etiqReglage('etiqy', 'etiqDecalY');
-const ETIQ_DECAL_X = etiqReglage('etiqx', 'etiqDecalX');
+const ETIQ_DECAL_Y = etiqReglage('etiqy', 'etiqDecalY2');
+const ETIQ_DECAL_X = etiqReglage('etiqx', 'etiqDecalX2');
 
 function etiqEchapper(t) {
   return String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
