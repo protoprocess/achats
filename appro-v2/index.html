@@ -536,7 +536,9 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    client MPN imposé → IPN + MPN + qté. Quantité = celle saisie dans « Reçu » si on l'a
    touchée, sinon la quantité attendue. Format dans ETIQ_FORMAT (rouleau actuel 38×30,
    5 mm perdus en haut ; passer à 51×25 à réception des nouveaux rouleaux). */
-const APP_VERSION = "3.12";
+/* 3.13 — 16/12/2026 : étiquettes, texte jamais trop petit : une référence longue passe
+   sur 2 lignes plutôt que de rétrécir (demande d'Olivier). */
+const APP_VERSION = "3.13";
 const APP_DATE = "16/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -994,12 +996,16 @@ function etiqEchapper(t) {
   return String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
 }
 
-// Taille de police (mm) pour qu'une référence tienne sur une ligne ; en dessous du
-// minimum, on garde le minimum et le texte passe à la ligne sur les tirets.
+// Taille de police (mm). Olivier (16/12) : « pas trop petit, je préfère sur 2 lignes ».
+// Si la référence ne tient sur une ligne qu'en dessous de ETIQ_TAILLE_MINI, on la passe
+// sur 2 lignes (coupure de préférence après un tiret) avec une police plus grande.
+const ETIQ_TAILLE_MINI = 3.4;
 function etiqTaille(texte, max) {
   const utile = ETIQ_FORMAT.largeur - 3;            // 1,5 mm de marge de chaque côté
   const n = Math.max(String(texte).length, 1);
-  return Math.max(2.4, Math.min(max, utile / (0.72 * n)));
+  const surUne = utile / (0.72 * n);
+  if (surUne >= ETIQ_TAILLE_MINI) return Math.min(max, surUne);
+  return Math.min(max, utile / (0.72 * Math.ceil(n / 2) + 0.7));
 }
 
 function imprimerEtiquettesStock(cardId) {
@@ -1016,13 +1022,14 @@ function imprimerEtiquettesStock(cardId) {
     else refs = [ipn || mpn];
     refs = refs.filter(Boolean);
     if (!refs.length) refs = ['(sans réf.)'];
-    const maxRef = refs.length > 1 ? 4.2 : 5.5;
-    const lignesRef = refs.map(r => `<div class="ref" style="font-size:${etiqTaille(r, maxRef).toFixed(2)}mm">${etiqEchapper(r)}</div>`).join('');
+    const maxRef = refs.length > 1 ? 3.6 : 5.5;
+    const lignesRef = refs.map(r => `<div class="ref" style="font-size:${etiqTaille(r, maxRef).toFixed(2)}mm">${etiqEchapper(r).replace(/-/g, '-<wbr>')}</div>`).join('');
     return `<div class="etiq"><div class="zone">${lignesRef}<div class="qte">Qté&nbsp;: ${etiqEchapper(qte)}</div></div></div>`;
   });
   if (!etiquettes.length) { toast('Aucune ligne à étiqueter', 'terr'); return; }
 
   const F = ETIQ_FORMAT;
+  const refsMax = strict ? 2 : 1;
   const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Étiquettes ${etiqEchapper(c.so)}</title><style>
     @page { size: ${F.largeur}mm ${F.hauteur}mm; margin: 0; }
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -1030,9 +1037,9 @@ function imprimerEtiquettesStock(cardId) {
     body { font-family: Arial, Helvetica, sans-serif; color: #000; }
     .etiq { width: ${F.largeur}mm; height: ${F.hauteur}mm; padding-top: ${F.perduHaut}mm; overflow: hidden; page-break-after: always; break-after: page; }
     .etiq:last-child { page-break-after: auto; break-after: auto; }
-    .zone { height: ${F.hauteur - F.perduHaut}mm; padding: 1mm 1.5mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 1mm; }
-    .ref { font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
-    .qte { font-size: 4.2mm; font-weight: 700; }
+    .zone { height: ${F.hauteur - F.perduHaut}mm; padding: 1mm 1.5mm; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 0.6mm; }
+    .ref { font-weight: 700; line-height: 1.05; overflow-wrap: anywhere; text-wrap: balance; }
+    .qte { font-size: ${refsMax > 1 ? 3.6 : 4.2}mm; font-weight: 700; }
   </style></head><body>${etiquettes.join('')}</body></html>`;
 
   // Impression par un cadre invisible : pas d'onglet en plus, la fenêtre d'impression
