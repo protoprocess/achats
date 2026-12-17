@@ -552,7 +552,8 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    tourné d'un bloc) : la quantité était décalée et coupée sur le poste réception. */
 /* 3.19 RECETTE — 17/12/2026 : étiquettes 51 × 25 sur tous les colis, CMS avec IPN seulement,
    code-barres Mycronic (numéro par SO + IPN, webhook supports-reception en simulation). */
-const APP_VERSION = "3.19-recette";
+/* 3.20 RECETTE — 17/12/2026 : plus aucune étiquette sans code-barres. */
+const APP_VERSION = "3.20-recette";
 const APP_DATE = "16/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -1084,6 +1085,12 @@ async function imprimerEtiquettes(cardId) {
     return;
   }
 
+  // 3.20 (Olivier, 17/12) : pas d'étiquette sans code-barres. En simulation, une IPN sans
+  // n° existant n'est pas imprimée ; après la mise en service, toute ligne CMS avec IPN en a un.
+  const aImprimer = lignes.filter(o => (numeros[etiqIpn(o.l)] || {}).carrierid);
+  const sautees = lignes.length - aImprimer.length;
+  if (!aImprimer.length) { toast('Rien à imprimer : aucune pièce de ce colis n’a encore de n° Mycronic', 'terr'); return; }
+  if (sautees) toast(sautees + ' pièce(s) sans n° Mycronic pour l’instant : pas d’étiquette', '');
   const F = ETIQ_FORMAT, L = F.largeur, H = F.hauteur;
   const tourne = ETIQ_ROTATION === 90 || ETIQ_ROTATION === 270;
   const pageL = tourne ? H : L, pageH = tourne ? L : H;
@@ -1092,7 +1099,7 @@ async function imprimerEtiquettes(cardId) {
   const t = (x, y, taille, max, ancre, texte) =>
     `<text x="${(x + dx).toFixed(2)}" y="${(y + dy).toFixed(2)}" font-size="${taille}" data-max="${max}" text-anchor="${ancre}" dominant-baseline="central">${etiqEchapper(texte)}</text>`;
 
-  const etiquettes = lignes.map(({ l, idx }) => {
+  const etiquettes = aImprimer.map(({ l, idx }) => {
     const cle = cardId + '_' + idx;
     const qte = RECEPTION_ETAT[cle] !== undefined ? RECEPTION_ETAT[cle] : (c.isInventory ? l.attendu : getRecuActuel(cardId, idx, l));
     const ipn = etiqIpn(l), mpn = String(l.mpn || '').trim();
@@ -1102,13 +1109,8 @@ async function imprimerEtiquettes(cardId) {
     let yCb = 6.2;
     if (strict && mpn && mpn !== ipn) { html += t(m, 7, 2.6, L - 2 * m, 'start', mpn); yCb = 9.2; }
     const hCb = hUtile - yCb - 5;
-    if (n.carrierid) {
-      html += etiqCodeBarres('R' + n.carrierid, 3 + dx, yCb + dy, L - 6, hCb);
-      html += t(L / 2, hUtile - 2.3, 3.2, L - 2 * m, 'middle', 'R' + n.carrierid);
-    } else {
-      // Recette : le webhook est en simulation, aucun n° n'est encore créé pour cette IPN.
-      html += t(L / 2, yCb + hCb / 2, 2.8, L - 2 * m, 'middle', 'n° Mycronic attribué à la mise en service');
-    }
+    html += etiqCodeBarres('R' + n.carrierid, 3 + dx, yCb + dy, L - 6, hCb);
+    html += t(L / 2, hUtile - 2.3, 3.2, L - 2 * m, 'middle', 'R' + n.carrierid);
     return `<div class="etiq"><svg width="${pageL}mm" height="${pageH}mm" viewBox="0 0 ${pageL} ${pageH}"><g transform="${cadre}">${html}</g></svg></div>`;
   });
 
