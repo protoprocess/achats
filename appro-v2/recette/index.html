@@ -553,7 +553,8 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
 /* 3.19 RECETTE — 17/12/2026 : étiquettes 51 × 25 sur tous les colis, CMS avec IPN seulement,
    code-barres Mycronic (numéro par SO + IPN, webhook supports-reception en simulation). */
 /* 3.20 RECETTE — 17/12/2026 : plus aucune étiquette sans code-barres. */
-const APP_VERSION = "3.20-recette";
+/* 3.21 RECETTE — 17/12/2026 : code-barres réduit (34 × 7 mm), ?etiqstrict=1 pour tester IPN + MPN. */
+const APP_VERSION = "3.21-recette";
 const APP_DATE = "16/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -1069,7 +1070,10 @@ async function imprimerEtiquettes(cardId) {
   const c = RECEPTION_DATA.find(x => cardKeyReception(x) === cardId);
   if (!c) return;
   if (typeof JsBarcode === 'undefined') { toast('Générateur de code-barres non chargé : recharger la page', 'terr'); return; }
-  const strict = c.mpnStrict === true;
+  // Recette : ?etiqstrict=1 force l'affichage du MPN pour tester l'étiquette « client MPN strict ».
+  let forceStrict = false;
+  try { forceStrict = new URLSearchParams(location.search).get('etiqstrict') === '1'; } catch (e) {}
+  const strict = c.mpnStrict === true || forceStrict;
   const lignes = c.lignes.map((l, idx) => ({ l, idx })).filter(o => etiqEstCms(o.l) && etiqIpn(o.l));
   if (!lignes.length) { toast('Rien à imprimer : aucune ligne CMS avec IPN dans ce colis', 'terr'); return; }
 
@@ -1108,10 +1112,13 @@ async function imprimerEtiquettes(cardId) {
     let html = t(m, 3.2, 3.6, 33, 'start', ipn) + t(L - m, 3.2, 3.6, 14, 'end', 'Qté : ' + qte);
     let yCb = 6.2;
     if (strict && mpn && mpn !== ipn) { html += t(m, 7, 2.6, L - 2 * m, 'start', mpn); yCb = 9.2; }
-    const hCb = hUtile - yCb - 5;
-    html += etiqCodeBarres('R' + n.carrierid, 3 + dx, yCb + dy, L - 6, hCb);
-    html += t(L / 2, hUtile - 2.3, 3.2, L - 2 * m, 'middle', 'R' + n.carrierid);
-    return `<div class="etiq"><svg width="${pageL}mm" height="${pageH}mm" viewBox="0 0 ${pageL} ${pageH}"><g transform="${cadre}">${html}</g></svg></div>`;
+    const hCb = Math.min(strict ? 6 : 7, hUtile - yCb - 5);   // 3.21 : code-barres réduit (Olivier)
+    const wCb = 34, xCb = (L - wCb) / 2;
+    html += etiqCodeBarres('R' + n.carrierid, xCb + dx, yCb + dy, wCb, hCb);
+    html += t(L / 2, yCb + hCb + 2.4, 3, L - 2 * m, 'middle', 'R' + n.carrierid);
+    // Bloc centré verticalement dans la zone utile.
+    const off = Math.max(0, (hUtile - (yCb + hCb + 4.4)) / 2);
+    return `<div class="etiq"><svg width="${pageL}mm" height="${pageH}mm" viewBox="0 0 ${pageL} ${pageH}"><g transform="${cadre}"><g transform="translate(0,${off.toFixed(2)})">${html}</g></g></svg></div>`;
   });
 
   const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Étiquettes ${etiqEchapper(c.so)}</title><style>
