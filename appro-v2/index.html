@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Proto Process — Appro V2 — v2.2 — 25/07/2026</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/tabler-icons/2.44.0/iconfont/tabler-icons.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.5/JsBarcode.all.min.js"></script>
 <style>
 :root {
   --pp-orange: #F07B1F;
@@ -549,7 +550,13 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    précédents oubliés (nouvelles clés). */
 /* 3.18 — 16/12/2026 : étiquettes dessinées en SVG au millimètre (page 30 × 38, texte
    tourné d'un bloc) : la quantité était décalée et coupée sur le poste réception. */
-const APP_VERSION = "3.18";
+/* 3.19 RECETTE — 17/12/2026 : étiquettes 51 × 25 sur tous les colis, CMS avec IPN seulement,
+   code-barres Mycronic (numéro par SO + IPN, webhook supports-reception en simulation). */
+/* 3.20 RECETTE — 17/12/2026 : plus aucune étiquette sans code-barres. */
+/* 3.22 — 17/12/2026 : mise en service (go Olivier). Étiquettes 51 × 25 avec code-barres Mycronic sur tous les
+   colis (lignes CMS avec IPN), n° attribués à la réception (suite unique avec l'étape 6 de MYCenter Prep v5.29).
+   Reprend la recette 3.19 → 3.21 (code-barres 34 × 7 mm, ?etiqstrict=1 pour tester IPN + MPN). */
+const APP_VERSION = "3.22";
 const APP_DATE = "16/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -987,7 +994,7 @@ function renderCarteReception(c) {
         <div class="cft">
           <span class="cfm">${c.statut || ''}${lienAppro}</span>
           <div class="cfb">
-            ${c.isInventory ? `<button class="btn-s" onclick="imprimerEtiquettesStock('${cardId}')" title="Une étiquette par ligne, sur l'imprimante TSC"><i class="ti ti-printer" aria-hidden="true"></i> Imprimer les étiquettes</button>` : ''}
+            <button class="btn-s" onclick="imprimerEtiquettes('${cardId}')" title="Étiquettes CMS avec code-barres Mycronic, sur l'imprimante TSC"><i class="ti ti-printer" aria-hidden="true"></i> Imprimer les étiquettes</button>
             <button class="${alerteBl ? 'btn-p' : 'btn-s'}" onclick="ouvrirPanneauColis('${cardId}')"><i class="ti ti-package-import" aria-hidden="true"></i> J'ai le colis en main</button>
             <button class="${alerteBl ? 'btn-s' : 'btn-p'}" id="vbtn-${cardId}" onclick="validerReceptionClick('${cardId}')"><i class="ti ti-check" aria-hidden="true"></i> Valider la réception</button>
           </div>
@@ -1004,17 +1011,17 @@ function renderCarteReception(c) {
 // Sens de LECTURE : 38 de long × 30, 5 mm perdus en haut. Dans l'imprimante l'étiquette
 // est en PORTRAIT (30 de large × 38 de haut) : la page est donc déclarée en 30 × 38 et
 // le texte est tourné de 90° (ETIQ_ROTATION). Pilote TSC : format 30 × 38, Portrait.
-const ETIQ_FORMAT = { largeur: 38, hauteur: 30, perduHaut: 5 };
+const ETIQ_FORMAT = { largeur: 51, hauteur: 25, perduHaut: 0 };   // 3.19 : rouleau 51 × 25, paysage
 // 3.15 : rotation de l'étiquette (0, 90 ou 270). Le pilote TSC imprimait l'étiquette
 // d'un quart de tour. Réglage de test sans republier : ouvrir la page avec
 // ?etiqrot=90 ou ?etiqrot=270 (ou ?etiqrot=0) ; la valeur est gardée sur ce poste.
 const ETIQ_ROTATION = (() => {
   try {
     const q = new URLSearchParams(location.search).get('etiqrot');
-    if (q !== null && ['0', '90', '270'].includes(q)) localStorage.setItem('etiqRotation2', q);
-    const v = localStorage.getItem('etiqRotation2');
-    return v !== null ? parseInt(v, 10) : 90;
-  } catch (e) { return 90; }
+    if (q !== null && ['0', '90', '270'].includes(q)) localStorage.setItem('etiqRotation3', q);
+    const v = localStorage.getItem('etiqRotation3');
+    return v !== null ? parseInt(v, 10) : 0;
+  } catch (e) { return 0; }
 })();
 // 3.16 : calage en mm, réglable sur le poste sans republier.
 // ?etiqy=-3 remonte le texte de 3 mm (positif = descend), ?etiqx=1 décale à droite.
@@ -1026,8 +1033,8 @@ function etiqReglage(nom, cle) {
     return isNaN(v) ? 0 : Math.max(-15, Math.min(15, v));
   } catch (e) { return 0; }
 }
-const ETIQ_DECAL_Y = etiqReglage('etiqy', 'etiqDecalY2');
-const ETIQ_DECAL_X = etiqReglage('etiqx', 'etiqDecalX2');
+const ETIQ_DECAL_Y = etiqReglage('etiqy', 'etiqDecalY3');
+const ETIQ_DECAL_X = etiqReglage('etiqx', 'etiqDecalX3');
 
 function etiqEchapper(t) {
   return String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
@@ -1044,41 +1051,77 @@ function etiqTaille(texte, max) {
   return Math.max(ETIQ_TAILLE_MINI, Math.min(max, utile / (0.68 * n)));
 }
 
-function imprimerEtiquettesStock(cardId) {
+/* 3.19 — étiquettes de réception avec code-barres Mycronic.
+   Règles d'Olivier (17/12/2026) : une étiquette seulement pour une ligne CMS (mounting SMD/SMT)
+   qui a un IPN. Sinon rien. Le n° vient de supports_mycronic par SO + IPN (webhook
+   supports-reception) : réutilisé s'il existe, attribué sinon. Code-barres = « R » + n°, CODE128,
+   comme la planche A4 de MYCenter Prep. Client MPN strict : le MPN s'ajoute sous l'IPN. */
+const WEBHOOK_SUPPORTS_RECEPTION = 'https://protoprocess.app.n8n.cloud/webhook/supports-reception';
+
+function etiqEstCms(l) { return /^(smd|smt|cms)/i.test(String(l.mounting || '').trim()); }
+function etiqIpn(l) { const v = String(l.ipn || '').trim(); return (v && !/^[-—–]+$/.test(v)) ? v : ''; }
+
+function etiqCodeBarres(valeur, x, y, w, h) {
+  const tmp = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  JsBarcode(tmp, valeur, { format: 'CODE128', displayValue: false, margin: 0, width: 2, height: 60 });
+  const vw = parseFloat(tmp.getAttribute('width')) || 200, vh = parseFloat(tmp.getAttribute('height')) || 60;
+  return `<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${vw} ${vh}" preserveAspectRatio="none">${tmp.innerHTML}</svg>`;
+}
+
+async function imprimerEtiquettes(cardId) {
   const c = RECEPTION_DATA.find(x => cardKeyReception(x) === cardId);
   if (!c) return;
-  const strict = c.mpnStrict === true;
-  const F = ETIQ_FORMAT;
-  const L = F.largeur, H = F.hauteur, utile = L - 3;
+  if (typeof JsBarcode === 'undefined') { toast('Générateur de code-barres non chargé : recharger la page', 'terr'); return; }
+  // Recette : ?etiqstrict=1 force l'affichage du MPN pour tester l'étiquette « client MPN strict ».
+  let forceStrict = false;
+  try { forceStrict = new URLSearchParams(location.search).get('etiqstrict') === '1'; } catch (e) {}
+  const strict = c.mpnStrict === true || forceStrict;
+  const lignes = c.lignes.map((l, idx) => ({ l, idx })).filter(o => etiqEstCms(o.l) && etiqIpn(o.l));
+  if (!lignes.length) { toast('Rien à imprimer : aucune ligne CMS avec IPN dans ce colis', 'terr'); return; }
+
+  let numeros = {};
+  try {
+    const ipns = Array.from(new Set(lignes.map(o => etiqIpn(o.l))));
+    const res = await fetch(WEBHOOK_SUPPORTS_RECEPTION, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ so: c.so, ipns: ipns }) });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const arr = await res.json();
+    (Array.isArray(arr) ? arr : []).forEach(r => { if (r && r.ipn) numeros[r.ipn] = r; });
+  } catch (e) {
+    toast('Numéros Mycronic introuvables (' + (e.message || e) + ') : rien n’est imprimé', 'terr');
+    return;
+  }
+
+  // 3.20 (Olivier, 17/12) : pas d'étiquette sans code-barres. En simulation, une IPN sans
+  // n° existant n'est pas imprimée ; après la mise en service, toute ligne CMS avec IPN en a un.
+  const aImprimer = lignes.filter(o => (numeros[etiqIpn(o.l)] || {}).carrierid);
+  const sautees = lignes.length - aImprimer.length;
+  if (!aImprimer.length) { toast('Rien à imprimer : aucune pièce de ce colis n’a encore de n° Mycronic', 'terr'); return; }
+  if (sautees) toast(sautees + ' pièce(s) sans n° Mycronic pour l’instant : pas d’étiquette', '');
+  const F = ETIQ_FORMAT, L = F.largeur, H = F.hauteur;
   const tourne = ETIQ_ROTATION === 90 || ETIQ_ROTATION === 270;
   const pageL = tourne ? H : L, pageH = tourne ? L : H;
-  // 3.18 : chaque étiquette est UN dessin SVG à la taille exacte de la page, avec les
-  // textes placés au millimètre dans un cadre « sens de lecture » 38 × 30, puis tourné
-  // d'un bloc. Plus de mise en page du navigateur (flex, transform CSS) qui variait
-  // d'un poste à l'autre.
-  const cadre = ETIQ_ROTATION === 90 ? `translate(${pageL},0) rotate(90)`
-    : ETIQ_ROTATION === 270 ? `translate(0,${pageH}) rotate(-90)` : '';
-  const etiquettes = c.lignes.map((l, idx) => {
+  const cadre = ETIQ_ROTATION === 90 ? `translate(${pageL},0) rotate(90)` : ETIQ_ROTATION === 270 ? `translate(0,${pageH}) rotate(-90)` : '';
+  const dx = ETIQ_DECAL_X, dy = F.perduHaut + ETIQ_DECAL_Y, m = 1.5;
+  const t = (x, y, taille, max, ancre, texte) =>
+    `<text x="${(x + dx).toFixed(2)}" y="${(y + dy).toFixed(2)}" font-size="${taille}" data-max="${max}" text-anchor="${ancre}" dominant-baseline="central">${etiqEchapper(texte)}</text>`;
+
+  const etiquettes = aImprimer.map(({ l, idx }) => {
     const cle = cardId + '_' + idx;
-    const qte = RECEPTION_ETAT[cle] !== undefined ? RECEPTION_ETAT[cle] : l.attendu;
-    const ipn = (l.ipn || '').trim();
-    const mpn = (l.mpn || '').trim();
-    let refs = strict ? [ipn, mpn && mpn !== ipn ? mpn : ''] : [ipn || mpn];
-    refs = refs.filter(Boolean);
-    if (!refs.length) refs = ['(sans réf.)'];
-    const maxRef = refs.length > 1 ? 4 : 5.5;
-    const lignes = refs.map(r => ({ t: r, taille: etiqTaille(r, maxRef) }));
-    lignes.push({ t: 'Qté : ' + qte, taille: refs.length > 1 ? 3.6 : 4.2 });
-    const ecart = 0.9;
-    const total = lignes.reduce((sm, x) => sm + x.taille * 1.15, 0) + ecart * (lignes.length - 1);
-    let y = F.perduHaut + (H - F.perduHaut - total) / 2 + ETIQ_DECAL_Y;
-    const textes = lignes.map(x => {
-      const h = x.taille * 1.15, yc = y + h / 2; y += h + ecart;
-      return `<text x="${(L / 2 + ETIQ_DECAL_X).toFixed(2)}" y="${yc.toFixed(2)}" font-size="${x.taille.toFixed(2)}" data-max="${utile}" text-anchor="middle" dominant-baseline="central">${etiqEchapper(x.t)}</text>`;
-    }).join('');
-    return `<div class="etiq"><svg width="${pageL}mm" height="${pageH}mm" viewBox="0 0 ${pageL} ${pageH}"><g transform="${cadre}">${textes}</g></svg></div>`;
+    const qte = RECEPTION_ETAT[cle] !== undefined ? RECEPTION_ETAT[cle] : (c.isInventory ? l.attendu : getRecuActuel(cardId, idx, l));
+    const ipn = etiqIpn(l), mpn = String(l.mpn || '').trim();
+    const n = numeros[ipn] || {};
+    const hUtile = H - F.perduHaut;
+    let html = t(m, 3.2, 3.6, 33, 'start', ipn) + t(L - m, 3.2, 3.6, 14, 'end', 'Qté : ' + qte);
+    let yCb = 6.2;
+    if (strict && mpn && mpn !== ipn) { html += t(m, 7, 2.6, L - 2 * m, 'start', mpn); yCb = 9.2; }
+    const hCb = Math.min(strict ? 6 : 7, hUtile - yCb - 5);   // 3.21 : code-barres réduit (Olivier)
+    const wCb = 34, xCb = (L - wCb) / 2;
+    html += etiqCodeBarres('R' + n.carrierid, xCb + dx, yCb + dy, wCb, hCb);
+    html += t(L / 2, yCb + hCb + 2.4, 3, L - 2 * m, 'middle', 'R' + n.carrierid);
+    // Bloc centré verticalement dans la zone utile.
+    const off = Math.max(0, (hUtile - (yCb + hCb + 4.4)) / 2);
+    return `<div class="etiq"><svg width="${pageL}mm" height="${pageH}mm" viewBox="0 0 ${pageL} ${pageH}"><g transform="${cadre}"><g transform="translate(0,${off.toFixed(2)})">${html}</g></g></svg></div>`;
   });
-  if (!etiquettes.length) { toast('Aucune ligne à étiqueter', 'terr'); return; }
 
   const doc = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Étiquettes ${etiqEchapper(c.so)}</title><style>
     @page { size: ${pageL}mm ${pageH}mm; margin: 0; }
@@ -1095,8 +1138,6 @@ function imprimerEtiquettesStock(cardId) {
     });
   <\/script></body></html>`;
 
-  // Impression par un cadre invisible : pas d'onglet en plus, la fenêtre d'impression
-  // s'ouvre directement (choisir la TSC TX600 la première fois, Chrome s'en souvient).
   const ancien = document.getElementById('etiq-frame');
   if (ancien) ancien.remove();
   const fr = document.createElement('iframe');
