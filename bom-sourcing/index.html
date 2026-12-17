@@ -461,7 +461,7 @@
 // Convention : X = nouvelle fonctionnalite, Y = correctif / reglage.
 // Un seul endroit a modifier a chaque mise a jour ; se repercute
 // automatiquement dans le titre d'onglet et le badge d'en-tete.
-const APP_VERSION = "15.51"; /* 15.51 (27/11/2026, coup de gueule d Olivier sur SO2611-636 D25S13A4GL00LF : ligne « En attente » a 0 stock reprise dans le panier Mouser, faux franco, retour en arriere) : LE MOTIF COMMANDE ENFIN LE PANIER. Les six motifs du 20/11 etaient demandes et ecrits en colonne Type, mais la selection des reprises ne regardait que le Statut : toute ligne « En attente » du meme fournisseur partait au panier, motif « Pas de solution » compris. Desormais une ligne n est reprise que si son motif le permet : Franco non atteint et Seul recours partent ; Pas de solution, J attends une reponse client, J attends des offres de prix et J attends un retour en stock ne partent jamais ; les anciennes lignes sans motif (Panier incomplet, vide...) partent comme avant. Mesure du 27/11 sur les 500 lignes lues : 12 « En attente », 2 sortent du panier. Et le GARDE-FOU voulu par Olivier le 17/11 (jamais fait jusqu ici) : choisir « Franco non atteint » sur une piece que DigiKey ou Mouser n a pas en stock (ref-info), ou chez TME / Arrow / Schukat, pose la question avant la mise en attente. Aucune valeur de la sheet n est modifiee. */ /* 15.50 (27/11/2026, decision Olivier, cas HORIBA SO2611-602 rep. U8) : L EQUIVALENT DEJA VALIDE PAR LE CLIENT SERT DE SECOURS. Quand le client a valide un equivalent « pour tous mes projets » (regle FabStory EQUIVALENT_ACCEPTE), la ligne de la reference d origine porte une pastille verte « equiv. valide → X » et le bouton « Equivalent » devient « Prendre l equivalent valide » : il ouvre Changer fournisseur / ref pre-rempli avec le MPN valide (pop-up v1.6), la reference fournisseur DigiKey / Mouser se cherche seule. Plus de question client a reposer. Rapprochement par MPN identique ou par debut de MPN (suffixe d emballage -REEL7, -TR). L equivalent reste un secours : rien ne bascule tout seul, l acheteur ne le prend que si l original manque. La note du rapport de fab (« X monte a la place de Y ») est posee par la base a la commande, pas ici. */ /* 15.49 (20/11/2026, decision Olivier) : POURQUOI ELLE ATTEND. « Mettre en attente » ne demande plus une simple confirmation : il demande le MOTIF, en quatre boutons, aux deux endroits ou le geste existe (barre d actions de l onglet Achats et panneau Commander). Le motif part avec l appel et remplace, en colonne Type de la sheet Paniers en attente, l origine de la ligne que personne ne lisait. Pas de motif, pas de mise en attente. Deux autres motifs existent mais ne sont jamais demandes ici : ils sont poses tout seuls par Demande de prix et par Alerte Luminovo. */ /* 15.48 (03/11/2026, demande d Olivier) : L AIDE A CLAUDE PASSE PAR LE MODULE PARTAGE shared/pp-aide-claude.js. Le resume part dans le lien avec les initiales de celui qui pose la question, au lieu d etre copie puis colle a la main. */ /* 15.47 (02/11/2026, constat Olivier depuis Mon tableau de bord) : L APPLI S OUVRE SUR L AFFAIRE QU ON VIENT DE CLIQUER. Depuis le tableau de bord, « Je m en occupe » menait ici sans rien dire de l affaire : il fallait RETAPER le SO qu on avait sous les yeux une seconde plus tot. L appli lit desormais deux parametres d URL — ?so=SO26xx-xxx et &onglet=achats — bascule sur l onglet demande et charge la feuille d achat toute seule. Lecture seule, une seule fois par ouverture de page (garde __lienTraite), et sans effet quand l URL ne porte rien : l appli s ouvre comme avant. Le champ SO reste modifiable, la normalisation de saisie (2608-443 -> SO2608-443) s applique comme a la main. */ /* 15.46 (30/10/2026, decision Olivier) : ON CHERCHE AVANT DE DEMANDER. La ligne porte deux gestes au lieu d un : « Equivalent » puis « Question client ». Jusqu ici le seul bouton disponible cloturait la ligne en un clic vers le client, et chercher un equivalent demandait d ouvrir un panneau peu visible : le chemin le plus court menait a la question client, c est donc celui qu on prenait. « Equivalent » monte le dossier complet de la ligne (MPN, fabricant, IPN, boitier, reperes, quantite, fournisseur, cycle de vie) et ouvre le fil Claude — meme pattern que le deroule devis. Deux choses font la difference avec un copier-coller de MPN : le statut de cycle de vie pose en 15.45, et surtout les EQUIVALENTS DEJA VALIDES par ce client sur ses autres cartes, lus dans les regles FabStory (brique « PP - Equivalents valides client »). Ils dormaient depuis toujours : constat d Olivier le 05/10/2026, « aucune appli ne les relit ». Mesure sur RTSYS : 7 equivalents valides le 02/10 sur Safety B, jamais reproposes depuis. Sur un ACTIF le dossier interdit explicitement de proposer une autre puce et limite la recherche aux variantes de conditionnement (PBF / TRPBF / BK / TR), qui n engagent pas la conception — reserve posee par Olivier. Au retour, le fil pose la question FabStory avec sa proposition et n ecrit RIEN dans Luminovo (son choix du 30/10) : la refab suivante repartira donc de la reference d origine, point laisse en file d attente. */ /* 15.45 (30/10/2026, constat Olivier sur IP2I SO2609-516) : LE CYCLE DE VIE DU COMPOSANT S AFFICHE, ET ON NE POSE PLUS D ALERTE SUR UNE PIECE MORTE. Trois des six lignes a traiter de cette affaire n etaient pas en rupture mais en FIN DE VIE : CMDSH-3 TR PBFREE obsolete (production arretee par Central Semiconductor), LS Q976-NR-1 declaree EndOfLife par ams-OSRAM avec un dernier achat possible au 02/07/2026, deja depasse. L ecran ne montrait que « pas de stock » : les trois ont ete traitees comme des ruptures, avec une question client sans la moindre proposition et une alerte de retour en stock posee sur une piece qui ne reviendra jamais. L information existait pourtant dans Luminovo (lifecycle_status, lifecycle_yteol, last_buy_date), l appli ne la lisait pas. Au chargement d une feuille, les MPN affiches partent en une fois dans la brique n8n « PP - Statut composant » (lecture seule) et la ligne porte une pastille : OBSOLETE (rouge, plus rien a acheter) ou FIN DE VIE (ambre, achat encore possible jusqu a la date indiquee -- et si elle est passee, c est dit). Le bouton « Alerte Luminovo » refuse ces lignes avec son motif. PIEGE DE LA GRAPHIE neutralise : Luminovo rend EndOfLife pour « LSQ976-NR-1 » et Unknown pour « LS Q976-NR-1 », la graphie du client -- la recherche et le cache travaillent donc en MPN normalise. PRUDENCE : si une seule fiche au MPN exact est encore active, aucune pastille (la piece reste achetable chez un autre fabricant) ; et un tiers des references sont inconnues de Luminovo, donc l absence de pastille ne veut PAS dire que la piece est saine -- l encart le rappelle. Appel en tache de fond : la feuille s affiche sans attendre, une panne Luminovo ne bloque rien. */ /* 15.45 (30/10/2026) : ENCART DES REGLES dans l onglet Achats -- les quatre reflexes avant de poser une question client, toujours visibles a droite du tableau. */ /* 15.44 (27/10/2026, constat Olivier sur RTSYS SO2610-575, diodes D2-D13) : LE STOCK D UN IPN A PLUSIEURS MPN DISPARAISSAIT. Dans STK PP un meme IPN porte legitimement plusieurs lignes, une par MPN (IPN BAT54S = Nexperia « BAT54S,215 » 1284 pcs + onsemi BAT54SLT1G 0 pc) et parfois une par emplacement. loadStockData ASSIGNAIT au lieu de cumuler : la derniere ligne lue ecrasait les precedentes. Et comme la recherche teste l IPN AVANT le MPN chez un client non MPN strict, stockByMPN["BAT54S,215"] = 1284, pourtant charge, n etait jamais consulte : l appli affichait « 0 ». Le repli flou ne rattrapait rien non plus, il ne se declenche qu en statut « na », pas « zero ». Mesure sur la sheet du 27/10 : 3 662 lignes, 69 IPN en doublon, 59 quantites sous-evaluees, 3 affichees a zero alors qu il y a du stock (BAT54S 1284, C100N-0402-50V-10P-X7R 6218, R12K-0805 500), 91 073 pieces invisibles. Correctif : stockByIPN et stockByMPN CUMULENT ; stockMpnByIPN retient le MPN qui PORTE LE PLUS DE STOCK et non le dernier lu, sinon on enverrait l acheteur sur la reference a zero. Un seul MPN en doublon dans la sheet (SS34, 125 + 100 au meme emplacement), le cumul par MPN est donc sans risque. Rien de change dans STK PP (decision Olivier : deux lignes, une par MPN, c est normal). */ /* 15.43 (23/10/2026, constat Olivier sur HORIBA SO2610-544 DARWIN TRIGGER) : ON NE PROPOSE PLUS UN EQUIVALENT QUI NE TIENT PAS. La regle partagee shared/equivalence.js passe en v1.2. Depuis la v1.1 (18/10), un champ que le client n avait pas ecrit dans sa remarque n etait plus contraint du tout : le motif valait pour les defauts PP (50V, X7R, 10 %) mais il a ete applique a TOUS les champs. On pouvait donc proposer une resistance 0,1 W a la place d une 1 W, ou un Y5V a la place d un X7R. La tension avait recu un plancher ce jour-la, la puissance et le dielectrique non. v1.2 distingue PRECISION (ppm, tolerance : non demande = on peut descendre, decision du 18/10 inchangee) et TENUE (puissance toujours contrainte car elle n est jamais un defaut PP ; tension plancher 16 V ; dielectrique plancher X5R, Y5V / Z5U / X7U refuses). 14 cas verifies avant publication. */  /* 15.42 (23/10/2026, demande Olivier) : LES TROIS GESTES IPN EN SEQUENCE, ET LE BOUTON POSE ENFIN SUR LA BOM. Les trois boutons du bloc IPN etaient cote a cote sans lien, et l ordre ne se devinait pas : il faut CREER l IPN dans l IPN manager avant de pouvoir la rattacher. Ils sont desormais numerotes et relies par des fleches (1 Copier -> 2 Ouvrir l IPN manager -> 3 Rattacher et poser), et chacun passe au vert quand il est fait (etat garde avec la sauvegarde de reprise, donc il survit a un F5, et remis a zero a chaque nouvelle analyse). Surtout : « Rattacher maintenant » n appelait que rattacher-ipn, donc la BIBLIOTHEQUE Luminovo ; une IPN creee dans l IPN manager APRES l analyse n arrivait jamais sur les LIGNES de la BOM et il fallait relancer une analyse entiere (constate par Olivier le 23/10 sur SO2609-516 et SO2610-565). Le bouton appelle maintenant rattacher-ipn PUIS poser-ipn-bom, meme quand il n y a plus rien a rattacher — c est le cas normal au retour de l IPN manager, qui cree l IPN et lie le MPN dans le meme geste. Le compte rendu dit les deux ecritures separement. */  /* 15.41 (22/10/2026, demande Olivier) : L IPN TAPEE A LA MAIN SE VOIT, ET NE PART PLUS DANS LUMINOVO. L ecran affichait l IPN courante sans jamais dire d ou elle venait : machine ou frappe humaine, meme colonne, meme bloc d aide. Le 22/10 sur SO2609-521 (QUOBLY), trois IPN saisies a la main ont ete prises pour des propositions du service, et on a cherche un bug la ou il n y en avait pas. Desormais : pastille "saisie" dans la colonne IPN et dans le bloc IPN - Luminovo, mention "SAISIE A LA MAIN" dans le bloc d aide Claude avec ce que le service avait propose (conserve a la premiere saisie), et surtout le bouton de rattachement ECARTE ces lignes. C etait le seul chemin par lequel une frappe pouvait ecrire dans la bibliotheque Luminovo sans relecture : la brique refuse une IPN inexistante, mais une faute de frappe tombant sur une IPN EXISTANTE passait (cf. le condensateur CL10C331JB8NNNC rattache sous l IPN de resistance R20K5-0603 le 22/10). */ /* 15.40 (22/10/2026, constate par Olivier sur SO2609-521) : LE TIRET « — » ETAIT PRIS POUR UNE IPN. Quand le service ne rend pas d'IPN, la case de l'onglet Analyse BOM affiche « — » : un symbole d'affichage, pas une donnee. Mais au moment d'ecrire la feuille achat, « Sync edited IPNs » recopiait la case telle quelle : le « — » devenait une vraie valeur en colonne C, puis partait dans les Paniers en attente via le bouton « Non dispo ». L'onglet Achats rapproche feuille et panier par MPN OU IPN : « — » == « — », donc les 2 vraies questions client posees le 22/10 (AHM250PS24, Si1012CR-T1-GE3) badgeaient TOUTES les lignes sans IPN du SO — grisees, bouton « question posee » a la place du vrai bouton, et surtout EXCLUES du panier a commander. Corrige aux deux bouts : (1) la fuite — une case qui vaut un tiret est ecrite vide ; (2) le blindage — un seul helper refIndexable() decide ce qui fait cle, et les 6 fonctions de rapprochement l'utilisent, ce qui protege aussi toutes les feuilles DEJA ecrites avec des « — ». Le tiret reste affiche a l'ecran (decision Olivier). */ /* 15.39 (22/10/2026, demande Olivier) : RATTRAPAGE DES IPN SUR LES LIGNES DE LA BOM LUMINOVO. Achats PP rattachait les MPN a leur IPN dans la bibliotheque Luminovo, mais rien ne redescendait sur les LIGNES de la BOM : la refab suivante repartait du MPN et recodifiait tout. A la fin de chaque analyse, l appli appelle desormais la brique n8n "PP - Poser les IPN sur la BOM" v1.1, qui retrouve le RfQ par le numero de commande (ems_internal_number, chiffres compares) puis par le nom de carte lu dans le nom du fichier d export ; ambigu ou introuvable, elle ne pose RIEN. Appel en tache de fond : l analyse est deja affichee, rien n attend ce retour, une panne Luminovo ne se voit pas a l ecran (trace en console). Jamais chez un client MPN strict, jamais une IPN identique au MPN. Teste le 22/10 sur les 1228 RfQ reels (R1 et R2 d une meme carte bien distingues). */ /* 15.38";
+const APP_VERSION = "15.52"; /* 15.52 (17/12/2026, decision Olivier, 6 lignes a 0 mises en « Franco non atteint » les 14 et 16/12) : LE GARDE-FOU FRANCO TRIE LIGNE PAR LIGNE. Les lignes a 0 (ou en stock insuffisant) sont retirees du lot sans bouton « quand meme » et restent dans l onglet Achats avec une pastille rouge « pas en stock » ; le stock est lu chez DigiKey / Mouser en direct, et chez Farnell, RS et les autres dans les offres Luminovo de moins de 14 jours (brique n8n « PP — Stock fournisseur » v1.0) ; stock invérifiable = l acheteur coche « j ai vu du stock ». Le bouton « Alerte Luminovo » est renomme « Attendre retour en stock » (meme geste). Voir attFrancoTrier. */ /* 15.51 (27/11/2026, coup de gueule d Olivier sur SO2611-636 D25S13A4GL00LF : ligne « En attente » a 0 stock reprise dans le panier Mouser, faux franco, retour en arriere) : LE MOTIF COMMANDE ENFIN LE PANIER. Les six motifs du 20/11 etaient demandes et ecrits en colonne Type, mais la selection des reprises ne regardait que le Statut : toute ligne « En attente » du meme fournisseur partait au panier, motif « Pas de solution » compris. Desormais une ligne n est reprise que si son motif le permet : Franco non atteint et Seul recours partent ; Pas de solution, J attends une reponse client, J attends des offres de prix et J attends un retour en stock ne partent jamais ; les anciennes lignes sans motif (Panier incomplet, vide...) partent comme avant. Mesure du 27/11 sur les 500 lignes lues : 12 « En attente », 2 sortent du panier. Et le GARDE-FOU voulu par Olivier le 17/11 (jamais fait jusqu ici) : choisir « Franco non atteint » sur une piece que DigiKey ou Mouser n a pas en stock (ref-info), ou chez TME / Arrow / Schukat, pose la question avant la mise en attente. Aucune valeur de la sheet n est modifiee. */ /* 15.50 (27/11/2026, decision Olivier, cas HORIBA SO2611-602 rep. U8) : L EQUIVALENT DEJA VALIDE PAR LE CLIENT SERT DE SECOURS. Quand le client a valide un equivalent « pour tous mes projets » (regle FabStory EQUIVALENT_ACCEPTE), la ligne de la reference d origine porte une pastille verte « equiv. valide → X » et le bouton « Equivalent » devient « Prendre l equivalent valide » : il ouvre Changer fournisseur / ref pre-rempli avec le MPN valide (pop-up v1.6), la reference fournisseur DigiKey / Mouser se cherche seule. Plus de question client a reposer. Rapprochement par MPN identique ou par debut de MPN (suffixe d emballage -REEL7, -TR). L equivalent reste un secours : rien ne bascule tout seul, l acheteur ne le prend que si l original manque. La note du rapport de fab (« X monte a la place de Y ») est posee par la base a la commande, pas ici. */ /* 15.49 (20/11/2026, decision Olivier) : POURQUOI ELLE ATTEND. « Mettre en attente » ne demande plus une simple confirmation : il demande le MOTIF, en quatre boutons, aux deux endroits ou le geste existe (barre d actions de l onglet Achats et panneau Commander). Le motif part avec l appel et remplace, en colonne Type de la sheet Paniers en attente, l origine de la ligne que personne ne lisait. Pas de motif, pas de mise en attente. Deux autres motifs existent mais ne sont jamais demandes ici : ils sont poses tout seuls par Demande de prix et par Alerte Luminovo. */ /* 15.48 (03/11/2026, demande d Olivier) : L AIDE A CLAUDE PASSE PAR LE MODULE PARTAGE shared/pp-aide-claude.js. Le resume part dans le lien avec les initiales de celui qui pose la question, au lieu d etre copie puis colle a la main. */ /* 15.47 (02/11/2026, constat Olivier depuis Mon tableau de bord) : L APPLI S OUVRE SUR L AFFAIRE QU ON VIENT DE CLIQUER. Depuis le tableau de bord, « Je m en occupe » menait ici sans rien dire de l affaire : il fallait RETAPER le SO qu on avait sous les yeux une seconde plus tot. L appli lit desormais deux parametres d URL — ?so=SO26xx-xxx et &onglet=achats — bascule sur l onglet demande et charge la feuille d achat toute seule. Lecture seule, une seule fois par ouverture de page (garde __lienTraite), et sans effet quand l URL ne porte rien : l appli s ouvre comme avant. Le champ SO reste modifiable, la normalisation de saisie (2608-443 -> SO2608-443) s applique comme a la main. */ /* 15.46 (30/10/2026, decision Olivier) : ON CHERCHE AVANT DE DEMANDER. La ligne porte deux gestes au lieu d un : « Equivalent » puis « Question client ». Jusqu ici le seul bouton disponible cloturait la ligne en un clic vers le client, et chercher un equivalent demandait d ouvrir un panneau peu visible : le chemin le plus court menait a la question client, c est donc celui qu on prenait. « Equivalent » monte le dossier complet de la ligne (MPN, fabricant, IPN, boitier, reperes, quantite, fournisseur, cycle de vie) et ouvre le fil Claude — meme pattern que le deroule devis. Deux choses font la difference avec un copier-coller de MPN : le statut de cycle de vie pose en 15.45, et surtout les EQUIVALENTS DEJA VALIDES par ce client sur ses autres cartes, lus dans les regles FabStory (brique « PP - Equivalents valides client »). Ils dormaient depuis toujours : constat d Olivier le 05/10/2026, « aucune appli ne les relit ». Mesure sur RTSYS : 7 equivalents valides le 02/10 sur Safety B, jamais reproposes depuis. Sur un ACTIF le dossier interdit explicitement de proposer une autre puce et limite la recherche aux variantes de conditionnement (PBF / TRPBF / BK / TR), qui n engagent pas la conception — reserve posee par Olivier. Au retour, le fil pose la question FabStory avec sa proposition et n ecrit RIEN dans Luminovo (son choix du 30/10) : la refab suivante repartira donc de la reference d origine, point laisse en file d attente. */ /* 15.45 (30/10/2026, constat Olivier sur IP2I SO2609-516) : LE CYCLE DE VIE DU COMPOSANT S AFFICHE, ET ON NE POSE PLUS D ALERTE SUR UNE PIECE MORTE. Trois des six lignes a traiter de cette affaire n etaient pas en rupture mais en FIN DE VIE : CMDSH-3 TR PBFREE obsolete (production arretee par Central Semiconductor), LS Q976-NR-1 declaree EndOfLife par ams-OSRAM avec un dernier achat possible au 02/07/2026, deja depasse. L ecran ne montrait que « pas de stock » : les trois ont ete traitees comme des ruptures, avec une question client sans la moindre proposition et une alerte de retour en stock posee sur une piece qui ne reviendra jamais. L information existait pourtant dans Luminovo (lifecycle_status, lifecycle_yteol, last_buy_date), l appli ne la lisait pas. Au chargement d une feuille, les MPN affiches partent en une fois dans la brique n8n « PP - Statut composant » (lecture seule) et la ligne porte une pastille : OBSOLETE (rouge, plus rien a acheter) ou FIN DE VIE (ambre, achat encore possible jusqu a la date indiquee -- et si elle est passee, c est dit). Le bouton « Alerte Luminovo » refuse ces lignes avec son motif. PIEGE DE LA GRAPHIE neutralise : Luminovo rend EndOfLife pour « LSQ976-NR-1 » et Unknown pour « LS Q976-NR-1 », la graphie du client -- la recherche et le cache travaillent donc en MPN normalise. PRUDENCE : si une seule fiche au MPN exact est encore active, aucune pastille (la piece reste achetable chez un autre fabricant) ; et un tiers des references sont inconnues de Luminovo, donc l absence de pastille ne veut PAS dire que la piece est saine -- l encart le rappelle. Appel en tache de fond : la feuille s affiche sans attendre, une panne Luminovo ne bloque rien. */ /* 15.45 (30/10/2026) : ENCART DES REGLES dans l onglet Achats -- les quatre reflexes avant de poser une question client, toujours visibles a droite du tableau. */ /* 15.44 (27/10/2026, constat Olivier sur RTSYS SO2610-575, diodes D2-D13) : LE STOCK D UN IPN A PLUSIEURS MPN DISPARAISSAIT. Dans STK PP un meme IPN porte legitimement plusieurs lignes, une par MPN (IPN BAT54S = Nexperia « BAT54S,215 » 1284 pcs + onsemi BAT54SLT1G 0 pc) et parfois une par emplacement. loadStockData ASSIGNAIT au lieu de cumuler : la derniere ligne lue ecrasait les precedentes. Et comme la recherche teste l IPN AVANT le MPN chez un client non MPN strict, stockByMPN["BAT54S,215"] = 1284, pourtant charge, n etait jamais consulte : l appli affichait « 0 ». Le repli flou ne rattrapait rien non plus, il ne se declenche qu en statut « na », pas « zero ». Mesure sur la sheet du 27/10 : 3 662 lignes, 69 IPN en doublon, 59 quantites sous-evaluees, 3 affichees a zero alors qu il y a du stock (BAT54S 1284, C100N-0402-50V-10P-X7R 6218, R12K-0805 500), 91 073 pieces invisibles. Correctif : stockByIPN et stockByMPN CUMULENT ; stockMpnByIPN retient le MPN qui PORTE LE PLUS DE STOCK et non le dernier lu, sinon on enverrait l acheteur sur la reference a zero. Un seul MPN en doublon dans la sheet (SS34, 125 + 100 au meme emplacement), le cumul par MPN est donc sans risque. Rien de change dans STK PP (decision Olivier : deux lignes, une par MPN, c est normal). */ /* 15.43 (23/10/2026, constat Olivier sur HORIBA SO2610-544 DARWIN TRIGGER) : ON NE PROPOSE PLUS UN EQUIVALENT QUI NE TIENT PAS. La regle partagee shared/equivalence.js passe en v1.2. Depuis la v1.1 (18/10), un champ que le client n avait pas ecrit dans sa remarque n etait plus contraint du tout : le motif valait pour les defauts PP (50V, X7R, 10 %) mais il a ete applique a TOUS les champs. On pouvait donc proposer une resistance 0,1 W a la place d une 1 W, ou un Y5V a la place d un X7R. La tension avait recu un plancher ce jour-la, la puissance et le dielectrique non. v1.2 distingue PRECISION (ppm, tolerance : non demande = on peut descendre, decision du 18/10 inchangee) et TENUE (puissance toujours contrainte car elle n est jamais un defaut PP ; tension plancher 16 V ; dielectrique plancher X5R, Y5V / Z5U / X7U refuses). 14 cas verifies avant publication. */  /* 15.42 (23/10/2026, demande Olivier) : LES TROIS GESTES IPN EN SEQUENCE, ET LE BOUTON POSE ENFIN SUR LA BOM. Les trois boutons du bloc IPN etaient cote a cote sans lien, et l ordre ne se devinait pas : il faut CREER l IPN dans l IPN manager avant de pouvoir la rattacher. Ils sont desormais numerotes et relies par des fleches (1 Copier -> 2 Ouvrir l IPN manager -> 3 Rattacher et poser), et chacun passe au vert quand il est fait (etat garde avec la sauvegarde de reprise, donc il survit a un F5, et remis a zero a chaque nouvelle analyse). Surtout : « Rattacher maintenant » n appelait que rattacher-ipn, donc la BIBLIOTHEQUE Luminovo ; une IPN creee dans l IPN manager APRES l analyse n arrivait jamais sur les LIGNES de la BOM et il fallait relancer une analyse entiere (constate par Olivier le 23/10 sur SO2609-516 et SO2610-565). Le bouton appelle maintenant rattacher-ipn PUIS poser-ipn-bom, meme quand il n y a plus rien a rattacher — c est le cas normal au retour de l IPN manager, qui cree l IPN et lie le MPN dans le meme geste. Le compte rendu dit les deux ecritures separement. */  /* 15.41 (22/10/2026, demande Olivier) : L IPN TAPEE A LA MAIN SE VOIT, ET NE PART PLUS DANS LUMINOVO. L ecran affichait l IPN courante sans jamais dire d ou elle venait : machine ou frappe humaine, meme colonne, meme bloc d aide. Le 22/10 sur SO2609-521 (QUOBLY), trois IPN saisies a la main ont ete prises pour des propositions du service, et on a cherche un bug la ou il n y en avait pas. Desormais : pastille "saisie" dans la colonne IPN et dans le bloc IPN - Luminovo, mention "SAISIE A LA MAIN" dans le bloc d aide Claude avec ce que le service avait propose (conserve a la premiere saisie), et surtout le bouton de rattachement ECARTE ces lignes. C etait le seul chemin par lequel une frappe pouvait ecrire dans la bibliotheque Luminovo sans relecture : la brique refuse une IPN inexistante, mais une faute de frappe tombant sur une IPN EXISTANTE passait (cf. le condensateur CL10C331JB8NNNC rattache sous l IPN de resistance R20K5-0603 le 22/10). */ /* 15.40 (22/10/2026, constate par Olivier sur SO2609-521) : LE TIRET « — » ETAIT PRIS POUR UNE IPN. Quand le service ne rend pas d'IPN, la case de l'onglet Analyse BOM affiche « — » : un symbole d'affichage, pas une donnee. Mais au moment d'ecrire la feuille achat, « Sync edited IPNs » recopiait la case telle quelle : le « — » devenait une vraie valeur en colonne C, puis partait dans les Paniers en attente via le bouton « Non dispo ». L'onglet Achats rapproche feuille et panier par MPN OU IPN : « — » == « — », donc les 2 vraies questions client posees le 22/10 (AHM250PS24, Si1012CR-T1-GE3) badgeaient TOUTES les lignes sans IPN du SO — grisees, bouton « question posee » a la place du vrai bouton, et surtout EXCLUES du panier a commander. Corrige aux deux bouts : (1) la fuite — une case qui vaut un tiret est ecrite vide ; (2) le blindage — un seul helper refIndexable() decide ce qui fait cle, et les 6 fonctions de rapprochement l'utilisent, ce qui protege aussi toutes les feuilles DEJA ecrites avec des « — ». Le tiret reste affiche a l'ecran (decision Olivier). */ /* 15.39 (22/10/2026, demande Olivier) : RATTRAPAGE DES IPN SUR LES LIGNES DE LA BOM LUMINOVO. Achats PP rattachait les MPN a leur IPN dans la bibliotheque Luminovo, mais rien ne redescendait sur les LIGNES de la BOM : la refab suivante repartait du MPN et recodifiait tout. A la fin de chaque analyse, l appli appelle desormais la brique n8n "PP - Poser les IPN sur la BOM" v1.1, qui retrouve le RfQ par le numero de commande (ems_internal_number, chiffres compares) puis par le nom de carte lu dans le nom du fichier d export ; ambigu ou introuvable, elle ne pose RIEN. Appel en tache de fond : l analyse est deja affichee, rien n attend ce retour, une panne Luminovo ne se voit pas a l ecran (trace en console). Jamais chez un client MPN strict, jamais une IPN identique au MPN. Teste le 22/10 sur les 1228 RfQ reels (R1 et R2 d une meme carte bien distingues). */ /* 15.38";
 /* 15.38 (21/10/2026, repéré par Olivier sur sa capture) : LA PASTILLE DE CONFIANCE DISAIT L'INVERSE DE LA VÉRITÉ.
    La voie codification envoyait la confiance en nombre (1 / 0.7 / 0.5 / 0), l'autre voie en chaîne, et l'écran
    n'acceptait que 'high' / 'medium' / 'low'. Rien ne correspondait : une ligne à la confiance MAXIMALE tombait
@@ -659,7 +659,7 @@ const APP_VERSION = "15.51"; /* 15.51 (27/11/2026, coup de gueule d Olivier sur 
    mais ne crée plus la question en texte fixe (7 posées, 0 réponse) : FabStory s'ouvre préremplie sur « Pourquoi est-il
    indisponible ? » (MPN + repère), modèles M7-M10 avec choix de réponse exploités par « réponse client → achats ».
    Workflow Sans solution v1.6 (question_fabstory = true). Retour : étiquette avant-non-dispo-fabstory-2026-09-29. */
-const APP_DATE = "20/11/2026";
+const APP_DATE = "17/12/2026";
 /* PROD 13.3 — basculee depuis la recette le 25/09/2026 (etiquette de retour : avant-bascule-2026-09-25). Historique recette : base bom-sourcing v12.7. 13.0 : A) la sheet achat est mise en forme a
    l ecriture (tri fournisseur, Manquant, gris Inventory) via mise_en_forme:true ; B) « J ai commande »
    = action valider (vert colonne A, reprise tracee dans les sheets, Paniers Commande, planning AF->EC J+7) ;
@@ -4582,46 +4582,125 @@ function ppVersClaude(txt) {
     ['Pas de solution, rien n\'a été fait', 'Pas de solution, rien n\'a été fait — à traiter (ne part pas)']
   ];
 
-  /* 15.51 : garde-fou « Franco non atteint » (voulu par Olivier le 17/11/2026). Franco non atteint veut
-     dire « commandable, j attends de regrouper ». Sur une piece que le fournisseur n a pas en stock, ou
-     chez un fournisseur de dernier recours, c est le mauvais motif : on pose la question.
-     Stock lu chez DigiKey et Mouser seulement (ref-info) ; Farnell / RS ne sont pas verifies ; une panne
-     reseau ne bloque rien. Rend la liste des problemes en clair. */
-  async function attFrancoProblemes(lignes, fournDefaut){
-    const pbs = [];
+  /* 15.52 (17/12/2026, decision Olivier, « c est la fois de trop ») : LE GARDE-FOU FRANCO TRIE AU LIEU DE DEMANDER.
+     En 15.51 il posait UNE question pour tout le lot coche (« OK = mettre quand meme ») : on cochait le panier
+     entier, on cliquait OK, et les pieces a 0 partaient avec les autres. Constat du 17/12 : 6 lignes a 0 chez
+     Mouser / DigiKey mises en « Franco non atteint » les 14 et 16/12 (SO2609-482, SO2609-483, SO2612-652).
+     Desormais, ligne par ligne :
+       - stock connu et suffisant           -> part en attente
+       - stock connu a 0 ou insuffisant     -> RETIREE du lot, sans bouton « quand meme » ; elle reste dans
+                                               l onglet Achats avec une pastille rouge et ses trois gestes
+                                               (Equivalent, Attendre retour en stock, Question client)
+       - stock inconnu                      -> l acheteur coche « j ai vu du stock » pour la garder
+     Ou on lit le stock : DigiKey et Mouser en direct (ref-info, comme en 15.51) ; Farnell, RS et les autres
+     dans les offres Luminovo de moins de 14 jours chez CE fournisseur (brique n8n « PP — Stock fournisseur »
+     v1.0, lecture seule). Si DigiKey/Mouser ne repondent pas, on se rabat sur Luminovo. TME / Arrow / Schukat
+     (dernier recours) ne sont jamais des « Franco non atteint » sans confirmation ligne par ligne.
+     Une panne ne range JAMAIS une ligne en stock : elle la rend « inconnue », donc a confirmer. */
+  const ATT_STOCKF_URL = 'https://protoprocess.app.n8n.cloud/webhook/achats-stock-fournisseur';
+  let attFrancoEcartees = { so: '', par: {} };   /* MPN normalise -> raison, pour la pastille de l onglet Achats */
+  const attQteNum = q => { const n = parseFloat(String(q == null ? '' : q).replace(',', '.')); return isNaN(n) || n < 1 ? 1 : n; };
+
+  async function attFrancoTrier(lignes, fournDefaut){
+    const tri = { ok: [], zero: [], inconnu: [] };
+    const aLuminovo = [];
     for (const l of (lignes || [])) {
-      const f = String(l.fournisseur || fournDefaut || '').trim();
+      const f = String(l.fournisseur || fournDefaut || '').trim().replace(/^\?+/, '');
       const fl = f.toLowerCase();
       const nom = String(l.mpn || l.ipn || '').trim();
-      if (/^(tme|arrow|schukat)/.test(fl)) { pbs.push(nom + ' : ' + f + ' (fournisseur de dernier recours)'); continue; }
-      const dist = fl.indexOf('digikey') === 0 || fl.indexOf('digi-key') === 0 ? 'DigiKey' : (fl.indexOf('mouser') === 0 ? 'Mouser' : '');
-      if (!dist || !l.mpn) continue;
-      try {
-        const r = await fetch(ATT_REFINFO_URL + '?mpn=' + encodeURIComponent(l.mpn));
-        const d = await r.json();
-        const offres = (d.offres || []).filter(o => o.distributeur === dist);
-        if (!offres.length) continue;
-        const N = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-        const o = offres.find(x => l.refFour && N(x.spn) === N(l.refFour)) || offres[0];
-        const stock = parseInt(o.stock, 10) || 0;
-        if (stock <= 0) pbs.push(nom + ' : 0 en stock chez ' + dist + (o.spn ? ' (' + o.spn + ')' : ''));
-      } catch (e) { /* pas de blocage sur panne reseau */ }
+      const besoin = attQteNum(l.qte);
+      if (/^(tme|arrow|schukat)/.test(fl)) { tri.inconnu.push({ l, nom, raison: f + ' est un fournisseur de dernier recours' }); continue; }
+      if (!l.mpn) { tri.inconnu.push({ l, nom, raison: 'pas de MPN, stock non vérifiable' }); continue; }
+      const dist = (fl.indexOf('digikey') === 0 || fl.indexOf('digi-key') === 0) ? 'DigiKey' : (fl.indexOf('mouser') === 0 ? 'Mouser' : '');
+      if (dist) {
+        let lu = false;
+        try {
+          const r = await fetch(ATT_REFINFO_URL + '?mpn=' + encodeURIComponent(l.mpn));
+          const d = await r.json();
+          const offres = (d.offres || []).filter(o => o.distributeur === dist);
+          if (offres.length) {
+            const N = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            const o = offres.find(x => l.refFour && N(x.spn) === N(l.refFour)) || offres[0];
+            const stock = parseInt(o.stock, 10) || 0;
+            lu = true;
+            if (stock >= besoin) tri.ok.push({ l });
+            else tri.zero.push({ l, nom, raison: (stock > 0 ? stock + ' en stock pour un besoin de ' + besoin : '0 en stock') + ' chez ' + dist + (o.spn ? ' (' + o.spn + ')' : '') });
+          }
+        } catch (e) { /* repli Luminovo ci-dessous */ }
+        if (lu) continue;
+      }
+      aLuminovo.push({ l, nom, f: f || dist, besoin });
     }
-    return pbs;
-  }
-  async function attFrancoConfirme(motif, lignes, fournDefaut, msg){
-    if (motif !== 'Franco non atteint') return true;
-    msg('Vérification du stock chez le fournisseur…');
-    const pbs = await attFrancoProblemes(lignes, fournDefaut);
-    msg('');
-    if (!pbs.length) return true;
-    const ok = confirm('« Franco non atteint » veut dire : la pièce est COMMANDABLE, j\'attends seulement de regrouper.\n\n'
-      + 'Ce n\'est pas le cas ici :\n• ' + pbs.join('\n• ')
-      + '\n\nChoisis plutôt « Pas de solution » (ou Alerte Luminovo pour un retour en stock).\n\nOK = mettre quand même en « Franco non atteint »\nAnnuler = changer de motif');
-    if (!ok) msg('Choisis un autre motif : la pièce n\'est pas commandable chez ce fournisseur.');
-    return ok;
+    if (aLuminovo.length) {
+      let rep = null;
+      try {
+        const r = await fetch(ATT_STOCKF_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lignes: aLuminovo.map(x => ({ mpn: x.l.mpn, fournisseur: x.f, qte: x.besoin })) }) });
+        rep = await r.json();
+      } catch (e) { rep = null; }
+      const res = (rep && rep.ok && Array.isArray(rep.lignes)) ? rep.lignes : [];
+      aLuminovo.forEach((x, k) => {
+        const v = res[k];
+        if (!v || attNormMpn(v.mpn) !== attNormMpn(x.l.mpn)) { tri.inconnu.push({ l: x.l, nom: x.nom, raison: 'stock non vérifiable (Luminovo n\'a pas répondu)' }); return; }
+        if (v.verdict === 'en_stock') tri.ok.push({ l: x.l });
+        else if (v.verdict === 'zero' || v.verdict === 'insuffisant')
+          tri.zero.push({ l: x.l, nom: x.nom, raison: (v.stock > 0 ? v.stock + ' en stock pour un besoin de ' + x.besoin : '0 en stock') + ' chez ' + x.f + ' (offre Luminovo du ' + String(v.offre_le || '').split('-').reverse().join('/') + ')' });
+        else tri.inconnu.push({ l: x.l, nom: x.nom, raison: v.raison || 'stock non vérifiable' });
+      });
+    }
+    return tri;
   }
 
+  /* executer(lignesRetenues, msg) fait la mise en attente reelle. Rend ce que rend onChoix. */
+  async function attFrancoEtape(motif, lignes, fournDefaut, msg, executer){
+    if (motif !== 'Franco non atteint') return executer(lignes, msg);
+    msg('Vérification du stock chez le fournisseur de chaque ligne…');
+    const tri = await attFrancoTrier(lignes, fournDefaut);
+    msg('');
+    if (!tri.zero.length && !tri.inconnu.length) return executer(lignes, msg);
+    /* La fenetre du motif se ferme, la decision s ouvre a sa place (deux fenetres ne se superposent pas). */
+    setTimeout(() => attFrancoDecision(tri, executer), 0);
+    return true;
+  }
+
+  function attFrancoDecision(tri, executer){
+    const so = attSheetData ? attSheetData.so : '';
+    if (attFrancoEcartees.so !== so) attFrancoEcartees = { so, par: {} };
+    tri.zero.forEach(z => { if (z.l.mpn) attFrancoEcartees.par[attNormMpn(z.l.mpn)] = z.raison; });
+    let aide = '« Franco non atteint » veut dire : la pièce est commandable, j\'attends seulement de regrouper.';
+    if (tri.zero.length)
+      aide += '\n\nRetirée' + (tri.zero.length > 1 ? 's' : '') + ' du lot, pas commandable' + (tri.zero.length > 1 ? 's' : '') + ' aujourd\'hui :\n'
+        + tri.zero.map(z => '• ' + z.nom + ' : ' + z.raison).join('\n')
+        + '\n\n' + (tri.zero.length > 1 ? 'Elles restent' : 'Elle reste') + ' dans l\'onglet Achats, en rouge. Pour chacune : Équivalent, Attendre retour en stock, ou Question client.';
+    if (tri.inconnu.length)
+      aide += '\n\nStock non vérifiable : coche seulement si tu as vu du stock sur le site du fournisseur.';
+    aide += '\n\nEn stock, prête' + (tri.ok.length > 1 ? 's' : '') + ' à partir en attente : ' + tri.ok.length + ' ligne' + (tri.ok.length > 1 ? 's' : '') + '.';
+    const champs = tri.inconnu.map((x, k) => ({ id: 'inc' + k, type: 'case', texte: 'J\'ai vu du stock : ' + x.nom + ' (' + x.raison + ')' }));
+    attModal({
+      titre: tri.zero.length ? (tri.zero.length + ' ligne' + (tri.zero.length > 1 ? 's' : '') + ' à 0 retirée' + (tri.zero.length > 1 ? 's' : '') + ' du lot') : 'Stock à confirmer',
+      aide: aide,
+      champs: champs,
+      valider: 'Mettre en attente les lignes en stock',
+      onValider: async (v, msg) => {
+        const retenues = tri.ok.map(x => x.l).concat(tri.inconnu.filter((x, k) => v['inc' + k]).map(x => x.l));
+        if (!retenues.length) {
+          alert('Aucune ligne mise en attente.' + (tri.zero.length ? '\n\nLes lignes à 0 restent dans l\'onglet Achats, en rouge.' : ''));
+          if (attSheetData) attSheetRender();
+          return true;
+        }
+        return executer(retenues, msg);
+      }
+    });
+    if (attSheetData) attSheetRender();   /* pastilles rouges tout de suite, derriere la fenetre */
+  }
+
+  /* 15.52 : pastille rouge des lignes retirees du lot par le garde-fou */
+  function attFrancoBadge(l){
+    if (!attSheetData || attFrancoEcartees.so !== attSheetData.so) return '';
+    const r = attFrancoEcartees.par[attNormMpn(l['MPN'])];
+    if (!r) return '';
+    return '<span style="background:rgba(240,149,149,0.18); color:var(--red); font-size:10.5px; padding:2px 7px; border-radius:20px; white-space:nowrap; margin-left:6px;" title="' + attEsc(r) + ' — pas commandable aujourd\'hui. Équivalent, Attendre retour en stock (barre d\'actions), ou Question client."><i class="ti ti-alert-octagon" aria-hidden="true"></i> pas en stock</span>';
+  }
   /* onChoix(motif, msg) : rend false pour laisser la fenetre ouverte avec le message d erreur. */
   function attMotifDemander(titre, aide, onChoix){
     attModal({
@@ -4710,7 +4789,7 @@ function ppVersClaude(txt) {
       const dpBtn = '<button class="btn att-action" onclick="attCarteDemandePrix(' + i + ')" title="Brouillon Gmail commercial + statut Consultation au Planning"><i class="ti ti-mail" aria-hidden="true"></i> Demande de prix</button>';
       /* 15.3 : alerte de stock Luminovo (dès 1 pièce) */
       const alerteBtn = c.mpn
-        ? '<button class="btn" onclick="attAlerteCarte(' + i + ')" title="Créer une alerte de stock Luminovo (dès 1 pièce en stock) — note : SO · carte · besoin"><i class="ti ti-bell" aria-hidden="true"></i> Alerte Luminovo</button>'
+        ? '<button class="btn" onclick="attAlerteCarte(' + i + ')" title="Pièce pas en stock : alerte Luminovo dès 1 pièce en stock (note : SO · carte · besoin), « ? » devant le fournisseur, la ligne sort des paniers. Rien n\'est envoyé au client."><i class="ti ti-bell" aria-hidden="true"></i> Attendre retour en stock</button>'
         : '';
       const comBtn = cmdables
         ? '<button class="btn" onclick="attCommenter(' + i + ')" title="Commentaire libre — colonne N de Paniers en attente"><i class="ti ti-message" aria-hidden="true"></i> Commentaire</button>'
@@ -5061,7 +5140,7 @@ function ppVersClaude(txt) {
       } catch (e) { bilan.push('✗ ' + mpn + ' : erreur réseau'); }
     }
     alert('Alertes Luminovo :\n\n' + bilan.join('\n'));
-    if (btn) btn.innerHTML = '<i class="ti ti-bell" aria-hidden="true"></i> Alerte Luminovo';
+    if (btn) btn.innerHTML = '<i class="ti ti-bell" aria-hidden="true"></i> Attendre retour en stock';
     attCharger();
   };
 
@@ -5335,7 +5414,7 @@ function ppVersClaude(txt) {
         + '<td style="padding:5px 2px 5px 0;"><button class="btn" style="padding:2px 7px; font-size:12px; color:#7FDDF0; background:rgba(91,196,216,0.16); border-color:var(--pp-blue); font-weight:600;" onclick="attBasculer(' + i + ')" title="Changer fournisseur / réf pour cette ligne"><i class="ti ti-arrows-left-right" aria-hidden="true"></i></button></td>'
         + '<td style="padding:5px 8px; ' + (inv ? 'color:var(--amber);' : (sansSol ? 'color:var(--pink); font-weight:500;' : (consult ? 'color:var(--blue); font-weight:500;' : ''))) + '">' + fournHtml(fourn, (l['Supplier part number']||'').trim()) + (enAttente ? attBadgeAttente(pAtt) : '') + '</td>'
         + '<td style="padding:5px 8px; font-family:var(--mono); font-size:11px;">' + attEsc(l['Supplier part number']||'') + '</td>'
-        + '<td style="padding:5px 8px; font-family:var(--mono); font-size:11px;">' + attEsc(l['MPN']||'') + sigBadge + attStatutBadge(l) + attEqBadge(l) + '</td>'
+        + '<td style="padding:5px 8px; font-family:var(--mono); font-size:11px;">' + attEsc(l['MPN']||'') + sigBadge + attStatutBadge(l) + attEqBadge(l) + attFrancoBadge(l) + '</td>'
         + '<td style="padding:5px 8px; font-family:var(--mono); font-size:11px;">' + attEsc(l['Approved internal part number']||'') + attStockPermanentHtml(l, i) + '</td>'
         /* 15.11 (07/10/2026, demande Olivier) : colonne Scrap (lecture seule — se règle dans Analyse BOM) avant QTE Totale (bleu PP) */
         + '<td style="padding:5px 8px; color:var(--text3);" title="Scrap Luminovo inclus dans la quantité totale — modifiable dans l\'onglet Analyse BOM, avant d\'écrire la feuille">' + attEsc(String(l['Scrap qty'] == null ? '' : l['Scrap qty']).trim()) + '</td>'
@@ -5398,7 +5477,7 @@ function ppVersClaude(txt) {
       + '<button class="btn att-action" id="att-dp-dispo" disabled onclick="attDemandePrix(\'neutre\')" title="Brouillon Gmail commercial@ — texte neutre, sans dire pourquoi on consulte"><i class="ti ti-mail" aria-hidden="true"></i> Demande de prix</button>'
       + '<button class="btn att-action" id="att-cf-btn" disabled onclick="attChangerFournCoches()" title="Offres, liens fournisseur MPN, équivalent par spec, puis nouveau fournisseur / réf — une ligne après l autre"><i class="ti ti-arrows-left-right" aria-hidden="true"></i> Changer fournisseur / réf</button>'
       + '<button class="btn att-action" id="att-ea-btn" disabled onclick="attMettreEnAttenteCoches()" style="color:var(--amber); border-color:var(--amber);" title="Panier incomplet ou seuil franco non atteint : les lignes cochées partent dans Paniers en attente et seront proposées en reprise au prochain panier du même fournisseur"><i class="ti ti-hourglass" aria-hidden="true"></i> Mettre en attente</button>'
-      + '<button class="btn att-action" id="att-al-btn" disabled onclick="attAlerteCoches()" title="Créer une alerte de stock Luminovo (dès 1 pièce en stock) pour chaque ligne cochée — note : SO · carte · besoin"><i class="ti ti-bell" aria-hidden="true"></i> Alerte Luminovo</button>'
+      + '<button class="btn att-action" id="att-al-btn" disabled onclick="attAlerteCoches()" title="Pièces pas en stock : alerte Luminovo dès 1 pièce en stock pour chaque ligne cochée (note : SO · carte · besoin), « ? » devant le fournisseur, les lignes sortent des paniers. Rien n\'est envoyé au client."><i class="ti ti-bell" aria-hidden="true"></i> Attendre retour en stock</button>'
       + '<span id="att-dp-compte" style="font-size:12px; color:var(--text3); align-self:center;">0 sélectionnée</span>'
       + '<span style="font-size:11px; color:var(--text3); align-self:center; margin-left:auto;">Coche une ou plusieurs lignes, puis choisis l\'action. Fournisseur déjà bon ? « J\'ai commandé » sur son panier suffit.</span>'
       + '</div>'
@@ -6095,22 +6174,21 @@ function ppVersClaude(txt) {
     /* 15.49 : le motif remplace le confirm. */
     attMotifDemander('Mettre ' + lignes.length + ' ligne' + (lignes.length > 1 ? 's' : '') + ' en attente',
       'Elles seront reprises automatiquement au prochain panier ' + attFmt(P.cle).titre + '.',
-      async (motif, msg) => {
-        if (!(await attFrancoConfirme(motif, lignes, attFmt(P.cle).titre, msg))) return false;   /* 15.51 */
-        msg('Mise en attente…');
+      async (motif, msg) => attFrancoEtape(motif, lignes, attFmt(P.cle).titre, msg, async (retenues, msg2) => {   /* 15.52 */
+        msg2('Mise en attente…');
         try {
           const r = await fetch(ATT_PANIER_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'attente', motif: motif, so: attSheetData.so, carte: attSheetData.fileName, fournisseur: attFmt(P.cle).titre, lignes })
+            body: JSON.stringify({ action: 'attente', motif: motif, so: attSheetData.so, carte: attSheetData.fileName, fournisseur: attFmt(P.cle).titre, lignes: retenues })
           });
           const res = await r.json();
-          if (!res.success) { msg('Échec : ' + (res.reason || 'inconnu')); return false; }
+          if (!res.success) { msg2('Échec : ' + (res.reason || 'inconnu')); return false; }
           alert(res.message + '\n\nMotif : ' + motif);
           attPanierFermer(); attCharger();
           return true;
-        } catch(e) { msg('Erreur réseau : ' + e.message); return false; }
-      });
+        } catch(e) { msg2('Erreur réseau : ' + e.message); return false; }
+      }));
   };
 
   /* 13.0 (B) : « J ai commande » = action 'valider' (achats-panier v1.9), le meme travail que le
@@ -6343,26 +6421,29 @@ function ppVersClaude(txt) {
     if (exclues.length) txt += '\n\nIgnorées (pas de fournisseur) :\n' + exclues.join('\n');
     /* 15.49 : le motif remplace le confirm. Un seul motif pour le lot coché. */
     attMotifDemander('Mettre ' + nb + ' ligne' + (nb > 1 ? 's' : '') + ' en attente', txt, async (motif, msg) => {
-      /* 15.51 : garde-fou franco, sur toutes les lignes cochees */
-      if (!(await attFrancoConfirme(motif, cles.reduce((a, c) => a.concat(groupes[c]), []), '', msg))) return false;
-      msg('Mise en attente…');
-      let ok = 0; const ko = [];
-      for (const c of cles) {
-        try {
-          const r = await fetch(ATT_PANIER_URL, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'attente', motif: motif, so: d.so, carte: d.fileName, fournisseur: attFmt(c).titre, lignes: groupes[c] })
-          });
-          const res = await r.json();
-          if (res.success) ok += groupes[c].length;
-          else ko.push(attFmt(c).titre + ' : ' + (res.reason || 'inconnu'));
-        } catch(e) { ko.push(attFmt(c).titre + ' : erreur réseau (' + e.message + ')'); }
-      }
-      if (!ok) { msg('Échec : ' + ko.join(' · ')); return false; }
-      alert(ok + ' ligne' + (ok > 1 ? 's' : '') + ' mise' + (ok > 1 ? 's' : '') + ' en attente.\n\nMotif : ' + motif + (ko.length ? '\n\nÉchec :\n' + ko.join('\n') : ''));
-      attPanierFermer(); attCharger();
-      return true;
+      /* 15.52 : garde-fou franco ligne par ligne ; seules les lignes retenues partent, regroupees par fournisseur */
+      return attFrancoEtape(motif, cles.reduce((a, c) => a.concat(groupes[c].map(x => Object.assign({}, x, { _cle: c }))), []), '', msg, async (retenues, msg2) => {
+        msg2('Mise en attente…');
+        const parCle = {};
+        retenues.forEach(x => { const c = x._cle; const y = Object.assign({}, x); delete y._cle; (parCle[c] = parCle[c] || []).push(y); });
+        let ok = 0; const ko = [];
+        for (const c of Object.keys(parCle)) {
+          try {
+            const r = await fetch(ATT_PANIER_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action: 'attente', motif: motif, so: d.so, carte: d.fileName, fournisseur: attFmt(c).titre, lignes: parCle[c] })
+            });
+            const res = await r.json();
+            if (res.success) ok += parCle[c].length;
+            else ko.push(attFmt(c).titre + ' : ' + (res.reason || 'inconnu'));
+          } catch(e) { ko.push(attFmt(c).titre + ' : erreur réseau (' + e.message + ')'); }
+        }
+        if (!ok) { msg2('Échec : ' + ko.join(' · ')); return false; }
+        alert(ok + ' ligne' + (ok > 1 ? 's' : '') + ' mise' + (ok > 1 ? 's' : '') + ' en attente.\n\nMotif : ' + motif + (ko.length ? '\n\nÉchec :\n' + ko.join('\n') : ''));
+        attPanierFermer(); attCharger();
+        return true;
+      });
     });
   };
 
