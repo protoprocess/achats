@@ -556,8 +556,8 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
 /* 3.22 — 17/12/2026 : mise en service (go Olivier). Étiquettes 51 × 25 avec code-barres Mycronic sur tous les
    colis (lignes CMS avec IPN), n° attribués à la réception (suite unique avec l'étape 6 de MYCenter Prep v5.29).
    Reprend la recette 3.19 → 3.21 (code-barres 34 × 7 mm, ?etiqstrict=1 pour tester IPN + MPN). */
-const APP_VERSION = "3.22";
-const APP_DATE = "16/12/2026";
+const APP_VERSION = "3.23";
+const APP_DATE = "18/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
 document.getElementById('hdr-version').textContent = `v${APP_VERSION} — ${APP_DATE}`;
@@ -795,6 +795,66 @@ let RECEPTION_DATA = [];
 // 3.10 : affaires dont la feuille achat n'a pas pu etre lue (Get Reception v1.7).
 let RECEPTION_ILLISIBLES = [];
 const RECEPTION_ETAT = {};
+/* 3.23 — 18/12/2026 (Olivier, réception SO2611-622 Mouser) :
+   1) Les saisies étaient rangées par POSITION de ligne (carte_0, carte_1…) et jamais effacées
+      après validation. Une fois la ligne reçue partie, les 0 tapés se décalaient sur les lignes
+      restantes : la carte revenait « tout à 0 ». Elles sont maintenant attachées à la PIÈCE
+      (réf. fournisseur + MPN + IPN + repère) et effacées quand la carte est validée.
+   2) Case « dans ce colis » par ligne, cochée par défaut. Une ligne décochée n'est pas envoyée :
+      rien d'écrit, pas de 0, pas de mail d'écart, elle reste à recevoir. Valider Reception v3.3
+      ne clôture pas Suivi N1 quand des lignes ont été décochées. */
+const RECEPTION_HORS = {};   // cle piece -> true : pas dans ce colis
+function cleLigneReception(cardId, l) {
+  return cardId + '|' + [l.fournisseurRef, l.mpn, l.ipn, l.designators].map(v => String(v == null ? '' : v).trim().toUpperCase()).join('|');
+}
+function kEtat(cardId, idx) {
+  const c = RECEPTION_DATA.find(x => cardKeyReception(x) === cardId);
+  const l = c && c.lignes ? c.lignes[idx] : null;
+  return l ? cleLigneReception(cardId, l) : (cardId + '_' + idx);
+}
+function estHorsColis(cardId, idx) { return RECEPTION_HORS[kEtat(cardId, idx)] === true; }
+function oublierCarteReception(cardId) {
+  const p = cardId + '|';
+  [RECEPTION_ETAT, RECEPTION_HORS].forEach(o => Object.keys(o).forEach(k => { if (k.indexOf(p) === 0 || k.indexOf(cardId + '_') === 0) delete o[k]; }));
+  delete COLIS_COMPTE[cardId];
+}
+// N° de colis propres d'une carte (une ligne = un seul n°), avec le nombre de lignes.
+function colisConnusCarte(c) {
+  const parNo = {};
+  (c.lignes || []).forEach(l => {
+    const b = String(l.bl_email == null ? '' : l.bl_email).trim();
+    if (!b || b.indexOf('+') >= 0) return;
+    parNo[b] = (parNo[b] || 0) + 1;
+  });
+  return Object.keys(parNo).map(no => ({ no, n: parNo[no] }));
+}
+function rafraichirCarteReception(cardId) {
+  const c = RECEPTION_DATA.find(x => cardKeyReception(x) === cardId);
+  const el = document.getElementById('card-' + cardId);
+  if (!c || !el) { renderReception(); return; }
+  const ouverte = el.classList.contains('open');
+  const tmp = document.createElement('div');
+  tmp.innerHTML = renderCarteReception(c).trim();
+  const neuf = tmp.firstElementChild;
+  if (ouverte) neuf.classList.add('open');
+  el.replaceWith(neuf);
+  if (COLIS_OUVERT === cardId) renderPanneauColis(cardId);
+}
+function basculerDansColis(cardId, idx, dedans) {
+  const k = kEtat(cardId, idx);
+  if (dedans) delete RECEPTION_HORS[k]; else RECEPTION_HORS[k] = true;
+  rafraichirCarteReception(cardId);
+}
+function garderSeulementColis(cardId, no) {
+  const c = RECEPTION_DATA.find(x => cardKeyReception(x) === cardId);
+  if (!c) return;
+  c.lignes.forEach((l, idx) => {
+    const k = kEtat(cardId, idx);
+    if (no === null || String(l.bl_email == null ? '' : l.bl_email).trim() === no) delete RECEPTION_HORS[k];
+    else RECEPTION_HORS[k] = true;
+  });
+  rafraichirCarteReception(cardId);
+}
 let ECART_EN_ATTENTE = null;
 // 3.3 : compte rendu de la derniere validation (entrees en stock, lignes non ecrites).
 // Affiche en bandeau tant que l'utilisateur ne l'a pas ferme : une ecriture faite
@@ -858,7 +918,7 @@ function peuplerFiltreFournisseurReception(colis) {
 }
 
 function getRecuActuel(cardId, idx, ligne) {
-  const key = cardId + '_' + idx;
+  const key = kEtat(cardId, idx);
   if (RECEPTION_ETAT[key] !== undefined) return RECEPTION_ETAT[key];
   return ligne.recuAffiche != null ? ligne.recuAffiche : 0;
 }
@@ -867,8 +927,9 @@ function renderLigneReception(c, cardId, idx) {
   const l = c.lignes[idx];
   const recu = getRecuActuel(cardId, idx, l);
   const ok = recu >= l.attendu;
-  const touche = RECEPTION_ETAT[cardId + '_' + idx] !== undefined;
-  const rowClass = touche ? (ok ? '' : 'style="background:rgba(163,45,45,.04)"') : '';
+  const touche = RECEPTION_ETAT[kEtat(cardId, idx)] !== undefined;
+  const hors = estHorsColis(cardId, idx);
+  const rowClass = hors ? 'style="background:var(--surface-1);opacity:.55"' : (touche ? (ok ? '' : 'style="background:rgba(163,45,45,.04)"') : '');
   const estInventory = (l.fournisseur || '').toLowerCase() === 'inventory';
 
   const mpnEnc = encodeURIComponent(l.mpn || l.ipn || '');
@@ -901,16 +962,17 @@ function renderLigneReception(c, cardId, idx) {
 
   return `
     <tr id="rl-${cardId}-${idx}" ${rowClass}>
+      <td style="text-align:center;width:44px"><input type="checkbox" ${hors ? '' : 'checked'} title="Cette pièce est dans le colis que j'ai en main" onchange="basculerDansColis('${cardId}', ${idx}, this.checked)" style="width:16px;height:16px;cursor:pointer"></td>
       <td><div class="ipn">${refPrincipale}${l.stkPP && l.stkPP > 0 ? ` <span class="stkinfo" title="Stock disponible">📦 ${l.stkPP}</span>` : ''}</div>${sousLigne ? `<div class="mpn2">${sousLigne}</div>` : ''}</td>
       <td class="qcell"><span class="qatt">${l.attendu}</span></td>
       <td class="qcell"><span style="color:var(--text-muted);font-family:var(--font-mono);font-size:12px">${l.besoin || '—'}</span></td>
-      <td class="qcell"><div class="qwrap">
+      <td class="qcell"><div class="qwrap">${hors ? `<span style="color:var(--text-muted);font-size:11px">reste à recevoir</span>` : `
         <input type="number" class="${touche ? (ok ? 'qok' : 'qerr') : ''}" value="${recu}" id="qi-${cardId}-${idx}"
           onchange="chgQtyReception('${cardId}', ${idx}, this.value, ${l.attendu})">
         ${touche && !ok ? `<span class="etag">Δ ${recu - l.attendu}</span>` : ''}
-        ${badgeConfiance}
+        ${badgeConfiance}`}
       </div></td>
-      <td class="qcell">${touche ? (ok ? '<span style="color:var(--ok-t)">✓</span>' : '<span style="color:var(--er-t)">✗</span>') : '<span style="color:var(--text-muted);font-size:11px">—</span>'}</td>
+      <td class="qcell">${hors ? '<span style="color:var(--text-muted);font-size:11px">hors colis</span>' : touche ? (ok ? '<span style="color:var(--ok-t)">✓</span>' : '<span style="color:var(--er-t)">✗</span>') : '<span style="color:var(--text-muted);font-size:11px">—</span>'}</td>
       <td><div class="ac">
         <button class="ab ab-oc" onclick="window.open('${dsUrl}','_blank')" title="Datasheet"><i class="ti ti-file-text" style="font-size:11px" aria-hidden="true"></i> DS</button>
         <button class="ab ab-oc" onclick="window.open('https://octopart.com/search?q=${mpnEnc}','_blank')" title="Octopart"><i class="ti ti-search" style="font-size:11px" aria-hidden="true"></i> Octopart</button>
@@ -970,6 +1032,17 @@ function renderCarteReception(c) {
       ? `<span class="stkinfo" style="color:var(--wa-t);background:rgba(133,79,11,.14)" title="Le fournisseur annonce moins que la quantité commandée sur au moins une ligne — ouvrir « J'ai le colis en main » pour voir laquelle">BL : quantité en moins</span>`
       : '';
 
+  const colisConnus = colisConnusCarte(c);
+  const nbHors = c.lignes.filter((l, idx) => estHorsColis(cardId, idx)).length;
+  const nbDedans = total - nbHors;
+  const barreColis = (colisConnus.length > 1 || (colisConnus.length === 1 && colisConnus[0].n < total) || nbHors > 0)
+    ? `<div style="padding:7px 15px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11px;border-bottom:0.5px solid var(--border)">
+         <span style="color:var(--text-muted)">Colis connus :</span>
+         ${colisConnus.map(k => `<button class="btn-s" style="font-size:11px;padding:3px 8px" onclick="garderSeulementColis('${cardId}', '${escTxt(k.no)}')" title="Ne cocher que les lignes annoncées dans ce colis"><i class="ti ti-truck-delivery" aria-hidden="true"></i> Ne garder que le colis ${escTxt(k.no)} (${k.n} ligne${k.n > 1 ? 's' : ''})</button>`).join('')}
+         <button class="btn-s" style="font-size:11px;padding:3px 8px" onclick="garderSeulementColis('${cardId}', null)">Tout cocher</button>
+         ${nbHors ? `<span style="color:var(--text-muted);margin-left:auto">${nbHors} ligne${nbHors > 1 ? 's' : ''} hors colis : rien ne sera écrit pour elle${nbHors > 1 ? 's' : ''}</span>` : ''}
+       </div>`
+    : '';
   const metaBits = [c.client, c.carte, c.datePrevu && c.datePrevu !== '—' ? ('Prévu le ' + c.datePrevu) : null].filter(Boolean).join(' · ');
   const lignesHtml = c.lignes.map((l, idx) => renderLigneReception(c, cardId, idx)).join('');
   const lienAppro = c.urlAppro ? `<a href="${c.urlAppro}" target="_blank" style="color:var(--pp-blue);text-decoration:none;font-size:11px;margin-left:8px"><i class="ti ti-external-link" style="font-size:10px" aria-hidden="true"></i> GSheet</a>` : '';
@@ -987,8 +1060,9 @@ function renderCarteReception(c) {
       </div>
       <div class="cbdy">
         ${c.lignesCompletes > 0 ? `<div style="padding:6px 15px;font-size:11px;color:var(--text-muted);background:rgba(59,109,17,.04);border-bottom:0.5px solid var(--border)">✓ ${c.lignesCompletes} ligne${c.lignesCompletes > 1 ? 's' : ''} déjà complète${c.lignesCompletes > 1 ? 's' : ''} (masquée${c.lignesCompletes > 1 ? 's' : ''})</div>` : ''}
+        ${barreColis}
         <table class="lt2">
-          <thead><tr><th>IPN</th><th style="text-align:center">Attendu</th><th style="text-align:center">Besoin</th><th style="text-align:center">Reçu</th><th style="text-align:center">Statut</th><th style="text-align:right">Ressources</th></tr></thead>
+          <thead><tr><th style="text-align:center" title="Cette pièce est dans le colis que j'ai en main">Colis</th><th>IPN</th><th style="text-align:center">Attendu</th><th style="text-align:center">Besoin</th><th style="text-align:center">Reçu</th><th style="text-align:center">Statut</th><th style="text-align:right">Ressources</th></tr></thead>
           <tbody>${lignesHtml}</tbody>
         </table>
         <div class="cft">
@@ -996,7 +1070,7 @@ function renderCarteReception(c) {
           <div class="cfb">
             <button class="btn-s" onclick="imprimerEtiquettes('${cardId}')" title="Étiquettes CMS avec code-barres Mycronic, sur l'imprimante TSC"><i class="ti ti-printer" aria-hidden="true"></i> Imprimer les étiquettes</button>
             <button class="${alerteBl ? 'btn-p' : 'btn-s'}" onclick="ouvrirPanneauColis('${cardId}')"><i class="ti ti-package-import" aria-hidden="true"></i> J'ai le colis en main</button>
-            <button class="${alerteBl ? 'btn-s' : 'btn-p'}" id="vbtn-${cardId}" onclick="validerReceptionClick('${cardId}')"><i class="ti ti-check" aria-hidden="true"></i> Valider la réception</button>
+            <button class="${alerteBl ? 'btn-s' : 'btn-p'}" id="vbtn-${cardId}" onclick="validerReceptionClick('${cardId}')"><i class="ti ti-check" aria-hidden="true"></i> ${nbHors ? `Valider ${nbDedans} ligne${nbDedans > 1 ? 's' : ''}` : 'Valider la réception'}</button>
           </div>
         </div>
       </div>
@@ -1106,7 +1180,7 @@ async function imprimerEtiquettes(cardId) {
     `<text x="${(x + dx).toFixed(2)}" y="${(y + dy).toFixed(2)}" font-size="${taille}" data-max="${max}" text-anchor="${ancre}" dominant-baseline="central">${etiqEchapper(texte)}</text>`;
 
   const etiquettes = aImprimer.map(({ l, idx }) => {
-    const cle = cardId + '_' + idx;
+    const cle = kEtat(cardId, idx);
     const qte = RECEPTION_ETAT[cle] !== undefined ? RECEPTION_ETAT[cle] : (c.isInventory ? l.attendu : getRecuActuel(cardId, idx, l));
     const ipn = etiqIpn(l), mpn = String(l.mpn || '').trim();
     const n = numeros[ipn] || {};
@@ -1150,7 +1224,7 @@ async function imprimerEtiquettes(cardId) {
 
 function chgQtyReception(cardId, idx, val, attendu) {
   const v = parseInt(val) || 0;
-  RECEPTION_ETAT[cardId + '_' + idx] = v;
+  RECEPTION_ETAT[kEtat(cardId, idx)] = v;
   const ok = v >= attendu;
   const row = document.getElementById('rl-' + cardId + '-' + idx);
   const inp = document.getElementById('qi-' + cardId + '-' + idx);
@@ -1183,7 +1257,7 @@ let COLIS_OUVERT = null;
 const COLIS_COMPTE = {};   // cardId -> le colis a été contrôlé en main
 
 function sourceLigne(cardId, idx, l) {
-  if (RECEPTION_ETAT[cardId + '_' + idx] !== undefined) return { code: 'compte', label: 'compté' };
+  if (RECEPTION_ETAT[kEtat(cardId, idx)] !== undefined) return { code: 'compte', label: 'compté' };
   if (COLIS_COMPTE[cardId]) return { code: 'compte', label: 'compté' };
   const sp = l.source_prefill;
   if (sp === 'email') return l.bl_email
@@ -1241,7 +1315,8 @@ function renderPanneauColis(cardId) {
   // n'annonce pas du tout alors qu'il annonce le reste. Rien d'autre : une liste
   // qui signale tout ne signale plus rien.
   const aRegarder = [];
-  lignes.forEach(l => {
+  lignes.forEach((l, idx) => {
+    if (estHorsColis(cardId, idx)) return;   // 3.23 : une ligne décochée n'est pas à chercher dans ce carton
     const ref = l.ipn || l.mpn || l.fournisseurRef || '—';
     if (l.annonce != null && l.annonce < l.attendu) {
       aRegarder.push(`<strong>${ref}</strong> — le fournisseur annonce ${l.annonce} sur ${l.attendu} commandés`);
@@ -1254,6 +1329,7 @@ function renderPanneauColis(cardId) {
     : '';
 
   const rows = lignes.map((l, idx) => {
+    const hors = estHorsColis(cardId, idx);
     const recu = getRecuActuel(cardId, idx, l);
     const s = sourceLigne(cardId, idx, l);
     const ecart = recu < l.attendu;
@@ -1263,21 +1339,30 @@ function renderPanneauColis(cardId) {
     const piece = (c.mpnStrict === true) ? (l.mpn || l.ipn || '') : (l.ipn || l.mpn || '');
     const secondaire = [(l.mpn && l.mpn !== piece) ? l.mpn : '', l.designators || ''].filter(Boolean).join(' · ');
     return `
-      <tr id="pr-${cardId}-${idx}" class="${cls}">
+      <tr id="pr-${cardId}-${idx}" class="${hors ? '' : cls}" ${hors ? 'style="opacity:.5"' : ''}>
+        <td style="text-align:center"><input type="checkbox" ${hors ? '' : 'checked'} onchange="basculerDansColis('${cardId}', ${idx}, this.checked)" style="width:16px;height:16px;cursor:pointer"></td>
         <td><span style="font-family:var(--font-mono);font-size:12px;color:var(--text-secondary)">${refFour}</span></td>
         <td><div class="ipn">${piece}</div>${secondaire ? `<div class="mpn2">${secondaire}</div>` : ''}</td>
         <td style="text-align:center"><span class="qatt" style="color:${l.annonce != null ? 'var(--pp-blue)' : 'var(--text-muted)'}">${l.annonce != null ? l.annonce : '—'}</span></td>
         <td style="text-align:center"><span class="qatt">${l.attendu}</span></td>
-        <td style="text-align:center"><input type="number" id="pq-${cardId}-${idx}" class="${recu >= l.attendu ? 'qok' : 'qerr'}" value="${recu}"
-            onchange="chgQtyPanneau('${cardId}', ${idx}, this.value, ${l.attendu})"></td>
-        <td id="ps-${cardId}-${idx}"><span class="srcp s-${s.code}">${s.label}</span></td>
+        <td style="text-align:center">${hors ? '<span style="color:var(--text-muted);font-size:11px">reste à recevoir</span>' : `<input type="number" id="pq-${cardId}-${idx}" class="${recu >= l.attendu ? 'qok' : 'qerr'}" value="${recu}"
+            onchange="chgQtyPanneau('${cardId}', ${idx}, this.value, ${l.attendu})">`}</td>
+        <td id="ps-${cardId}-${idx}">${hors ? '<span style="color:var(--text-muted);font-size:11px">hors colis</span>' : `<span class="srcp s-${s.code}">${s.label}</span>`}</td>
       </tr>`;
   }).join('');
 
-  const nbEcarts = lignes.filter((l, idx) => getRecuActuel(cardId, idx, l) < l.attendu).length;
+  const nbEcarts = lignes.filter((l, idx) => !estHorsColis(cardId, idx) && getRecuActuel(cardId, idx, l) < l.attendu).length;
+  const nbHorsP = lignes.filter((l, idx) => estHorsColis(cardId, idx)).length;
+  const colisP = colisConnusCarte(c);
+  const barreColisP = (colisP.length > 1 || (colisP.length === 1 && colisP[0].n < total) || nbHorsP > 0)
+    ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 18px;font-size:12px"><span style="color:var(--text-muted)">Colis connus :</span>`
+      + colisP.map(k => `<button class="btn-s" onclick="garderSeulementColis('${cardId}', '${escTxt(k.no)}')"><i class="ti ti-truck-delivery" aria-hidden="true"></i> Ne garder que le colis ${escTxt(k.no)} (${k.n} ligne${k.n > 1 ? 's' : ''})</button>`).join('')
+      + `<button class="btn-s" onclick="garderSeulementColis('${cardId}', null)">Tout cocher</button>`
+      + (nbHorsP ? `<span style="color:var(--text-muted)">${nbHorsP} ligne${nbHorsP > 1 ? 's' : ''} hors colis : rien ne sera écrit</span>` : '') + `</div>`
+    : '';
   const btnValider = nbEcarts
     ? `<button class="btn-p" style="background:var(--er-t)" onclick="validerDepuisPanneau('${cardId}')"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Valider avec ${nbEcarts} écart${nbEcarts > 1 ? 's' : ''} saisi${nbEcarts > 1 ? 's' : ''}</button>`
-    : `<button class="btn-p" onclick="validerDepuisPanneau('${cardId}')"><i class="ti ti-check" aria-hidden="true"></i> Tout conforme — valider le colis</button>`;
+    : `<button class="btn-p" onclick="validerDepuisPanneau('${cardId}')"><i class="ti ti-check" aria-hidden="true"></i> ${nbHorsP ? `Conforme — valider ${total - nbHorsP} ligne${total - nbHorsP > 1 ? 's' : ''}` : 'Tout conforme — valider le colis'}</button>`;
 
   document.getElementById('colis-panel').innerHTML = `
     <div class="ph">
@@ -1292,9 +1377,10 @@ function renderPanneauColis(cardId) {
     ${bandeau}
     ${blocMails}
     ${bandeauWatch}
+    ${barreColisP}
     <table class="lt3">
       <thead><tr>
-        <th>Réf. fournisseur</th><th>Pièce</th>
+        <th style="text-align:center">Dans le colis</th><th>Réf. fournisseur</th><th>Pièce</th>
         <th style="text-align:center">Annoncé</th><th style="text-align:center">Commandé</th><th style="text-align:center">Compté</th>
         <th>Source</th>
       </tr></thead>
@@ -1309,7 +1395,7 @@ function renderPanneauColis(cardId) {
 
 function chgQtyPanneau(cardId, idx, val, attendu) {
   const v = parseInt(val) || 0;
-  RECEPTION_ETAT[cardId + '_' + idx] = v;
+  RECEPTION_ETAT[kEtat(cardId, idx)] = v;
   const c = RECEPTION_DATA.find(x => cardKeyReception(x) === cardId);
   if (!c) return;
   const inp = document.getElementById('pq-' + cardId + '-' + idx);
@@ -1420,23 +1506,25 @@ function validerReceptionClick(cardId) {
   // (annoncé au BL, lu dans un mail, compté à la main, supposé). Un vide se voit,
   // un faux passe : une quantité « supposée » doit rester reconnaissable comme telle
   // en aval, pour qu'on sache quand un chiffre peut être cru sans recompter.
-  const lignes = c.lignes.map((l, idx) => ({
+  const horsColis = c.lignes.filter((l, idx) => estHorsColis(cardId, idx)).length;
+  const lignes = c.lignes.map((l, idx) => ({ l, idx })).filter(o => !estHorsColis(cardId, o.idx)).map(({ l, idx }) => ({
     ipn: l.ipn, mpn: l.mpn, fournisseur: l.fournisseur,
     fournisseurRef: l.fournisseurRef || '', designators: l.designators || '',
     attendu: l.attendu, recu: getRecuActuel(cardId, idx, l),
     annonce: (l.annonce != null ? l.annonce : ''),
     source: sourceLigne(cardId, idx, l).code
   }));
+  if (!lignes.length) { toast('Aucune ligne cochée « dans le colis » : rien à valider', 'twarn'); return; }
   const ecarts = lignes.filter(l => l.recu < l.attendu);
 
   if (ecarts.length > 0) {
-    ECART_EN_ATTENTE = { cardId, c, lignes, ecarts };
+    ECART_EN_ATTENTE = { cardId, c, lignes, ecarts, horsColis };
     document.getElementById('ecart-liste').innerHTML = ecarts.map(e =>
       `<div class="ml"><span>${e.ipn || e.mpn}</span><span>Attendu: ${e.attendu} · Reçu: <strong style="color:var(--er-t)">${e.recu}</strong></span></div>`
     ).join('');
     document.getElementById('ov-ecart').classList.add('open');
   } else {
-    finaliserReception(cardId, c, lignes, []);
+    finaliserReception(cardId, c, lignes, [], horsColis);
   }
 }
 
@@ -1447,9 +1535,9 @@ function fermerModalEcart() {
 
 function confirmerEcart() {
   if (!ECART_EN_ATTENTE) return;
-  const { cardId, c, lignes, ecarts } = ECART_EN_ATTENTE;
+  const { cardId, c, lignes, ecarts, horsColis } = ECART_EN_ATTENTE;
   fermerModalEcart();
-  finaliserReception(cardId, c, lignes, ecarts);
+  finaliserReception(cardId, c, lignes, ecarts, horsColis);
 }
 
 function fermerAvisReception() {
@@ -1486,14 +1574,14 @@ function construireAvisReception(c, bobines, ignorees) {
     </div>`;
 }
 
-async function finaliserReception(cardId, c, lignes, ecarts) {
+async function finaliserReception(cardId, c, lignes, ecarts, horsColis) {
   const btn = document.getElementById('vbtn-' + cardId);
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="ti ti-loader-2" aria-hidden="true"></i> Enregistrement…'; }
   try {
     const res = await fetch(WEBHOOK_VALIDER, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ so: c.so, client: c.client, carte: c.carte, lignes, ecarts })
+      body: JSON.stringify({ so: c.so, client: c.client, carte: c.carte, lignes, ecarts, horsColis: horsColis || 0 })
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
 
@@ -1509,12 +1597,21 @@ async function finaliserReception(cardId, c, lignes, ecarts) {
     RECEPTION_AVIS = construireAvisReception(c, bobines, ignorees);
 
     // Une ligne non ecrite = le colis n'est pas solde : on garde la carte a l'ecran.
-    if (!ignorees.length) RECEPTION_DATA = RECEPTION_DATA.filter(x => cardKeyReception(x) !== cardId);
+    // 3.23 : saisies et cases de la carte oubliées une fois validée (sinon elles ressortaient
+    // sur les lignes restantes au rechargement). Les lignes hors colis restent à l'écran.
+    if (!ignorees.length) {
+      oublierCarteReception(cardId);
+      const vues = {};
+      lignes.forEach(x => { vues[[x.fournisseurRef, x.mpn, x.ipn, x.designators].map(v => String(v == null ? '' : v).trim().toUpperCase()).join('|')] = true; });
+      const reste = c.lignes.filter(l => !vues[[l.fournisseurRef, l.mpn, l.ipn, l.designators].map(v => String(v == null ? '' : v).trim().toUpperCase()).join('|')]);
+      if (reste.length) c.lignes = reste;
+      else RECEPTION_DATA = RECEPTION_DATA.filter(x => cardKeyReception(x) !== cardId);
+    }
     renderReception();
 
     if (ignorees.length) toast(`⚠ ${ignorees.length} ligne(s) non enregistrée(s) — voir le bandeau`, 'twarn');
     else if (bobines.length) toast(`✓ ${c.so} réceptionné · ${bobines.length} bobine(s) entrée(s) en stock`, 'tok');
-    else toast(ecarts.length > 0 ? `⚠ Réception validée avec ${ecarts.length} écart(s)` : `✓ ${c.so} — ${c.fournisseur} réceptionné`, ecarts.length > 0 ? 'twarn' : 'tok');
+    else toast(ecarts.length > 0 ? `⚠ Réception validée avec ${ecarts.length} écart(s)` : (horsColis ? `✓ ${c.so} — ${lignes.length} ligne(s) reçue(s), ${horsColis} restent à recevoir` : `✓ ${c.so} — ${c.fournisseur} réceptionné`), ecarts.length > 0 ? 'twarn' : 'tok');
   } catch (err) {
     toast('Erreur : ' + err.message, 'terr');
     if (btn) { btn.disabled = false; btn.innerHTML = '<i class="ti ti-check" aria-hidden="true"></i> Valider la réception'; }
