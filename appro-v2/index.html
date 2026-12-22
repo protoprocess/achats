@@ -556,8 +556,13 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
 /* 3.22 — 17/12/2026 : mise en service (go Olivier). Étiquettes 51 × 25 avec code-barres Mycronic sur tous les
    colis (lignes CMS avec IPN), n° attribués à la réception (suite unique avec l'étape 6 de MYCenter Prep v5.29).
    Reprend la recette 3.19 → 3.21 (code-barres 34 × 7 mm, ?etiqstrict=1 pour tester IPN + MPN). */
-const APP_VERSION = "3.23";
-const APP_DATE = "18/12/2026";
+/* 3.24 — 22/12/2026 (go Olivier) : la case de réception dit ce qui est DANS CE COLIS, jamais le total.
+   Le déjà reçu (lu dans la feuille achat) s'affiche à côté et s'ajoute à l'envoi : 209 déjà reçus + 1 compté
+   = 210 écrits (cas HORIBA SO2609-472, 215079-8, perdu le 22/12 parce que la feuille gardait le plus grand).
+   Un écart se calcule contre ce que le BL annonce pour ce colis, sinon contre le reste à recevoir, plus contre
+   la ligne entière (RS 100 sur 200 annoncés à 100 : pas un écart). */
+const APP_VERSION = "3.24";
+const APP_DATE = "22/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
 document.getElementById('hdr-version').textContent = `v${APP_VERSION} — ${APP_DATE}`;
@@ -891,6 +896,7 @@ async function chargerReception() {
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const data = await res.json();
     RECEPTION_DATA = data.colis || [];
+    normaliserLignesReception(RECEPTION_DATA);
     RECEPTION_ILLISIBLES = data.sosIllisibles || [];
     peuplerFiltreFournisseurReception(RECEPTION_DATA);
     renderReception();
@@ -917,6 +923,33 @@ function peuplerFiltreFournisseurReception(colis) {
   });
 }
 
+/* 3.24 : chaque ligne porte
+     dejaRecu     = ce que la feuille achat dit déjà reçu (colonne Reçus)
+     attenduLigne = la quantité de la ligne de la feuille (inchangée, sert à viser la bonne ligne)
+     attendu      = le reste à recevoir (attenduLigne - dejaRecu)
+     attenduColis = ce qu'on attend dans CE colis : l'annonce du BL si elle existe, bornée au reste
+   et la case pré-remplie ne propose jamais plus que le reste. Une ligne sans rien de déjà reçu
+   garde exactement le pré-remplissage d'avant. */
+function normaliserLignesReception(colis) {
+  (colis || []).forEach(c => (c.lignes || []).forEach(l => {
+    if (l.attenduLigne != null) return;
+    const deja = Math.max(0, parseFloat(l.recu) || 0);
+    l.dejaRecu = deja;
+    l.attenduLigne = l.attendu;
+    const reste = Math.max(0, (parseFloat(l.attendu) || 0) - deja);
+    l.attendu = reste;
+    const ann = (l.annonce != null && l.annonce !== '' && !isNaN(parseFloat(l.annonce))) ? parseFloat(l.annonce) : null;
+    l.attenduColis = ann != null ? Math.min(ann, reste) : reste;
+    if (deja > 0) {
+      l.recuAffiche = l.source_prefill === 'appro' ? l.attenduColis : Math.min(parseFloat(l.recuAffiche) || 0, reste);
+    }
+  }));
+}
+function attCol(l) { return l.attenduColis != null ? l.attenduColis : l.attendu; }
+function libDeja(l) {
+  return l.dejaRecu > 0 ? `<div style="font-size:10px;color:var(--text-muted);white-space:nowrap" title="Déjà reçu d'après la feuille achat, sur la quantité de la ligne">déjà ${l.dejaRecu}/${l.attenduLigne}</div>` : '';
+}
+
 function getRecuActuel(cardId, idx, ligne) {
   const key = kEtat(cardId, idx);
   if (RECEPTION_ETAT[key] !== undefined) return RECEPTION_ETAT[key];
@@ -926,7 +959,7 @@ function getRecuActuel(cardId, idx, ligne) {
 function renderLigneReception(c, cardId, idx) {
   const l = c.lignes[idx];
   const recu = getRecuActuel(cardId, idx, l);
-  const ok = recu >= l.attendu;
+  const ok = recu >= attCol(l);
   const touche = RECEPTION_ETAT[kEtat(cardId, idx)] !== undefined;
   const hors = estHorsColis(cardId, idx);
   const rowClass = hors ? 'style="background:var(--surface-1);opacity:.55"' : (touche ? (ok ? '' : 'style="background:rgba(163,45,45,.04)"') : '');
@@ -964,12 +997,12 @@ function renderLigneReception(c, cardId, idx) {
     <tr id="rl-${cardId}-${idx}" ${rowClass}>
       <td style="text-align:center;width:44px"><input type="checkbox" ${hors ? '' : 'checked'} title="Cette pièce est dans le colis que j'ai en main" onchange="basculerDansColis('${cardId}', ${idx}, this.checked)" style="width:16px;height:16px;cursor:pointer"></td>
       <td><div class="ipn">${refPrincipale}${l.stkPP && l.stkPP > 0 ? ` <span class="stkinfo" title="Stock disponible">📦 ${l.stkPP}</span>` : ''}</div>${sousLigne ? `<div class="mpn2">${sousLigne}</div>` : ''}</td>
-      <td class="qcell"><span class="qatt">${l.attendu}</span></td>
+      <td class="qcell"><span class="qatt">${l.attendu}</span>${libDeja(l)}</td>
       <td class="qcell"><span style="color:var(--text-muted);font-family:var(--font-mono);font-size:12px">${l.besoin || '—'}</span></td>
       <td class="qcell"><div class="qwrap">${hors ? `<span style="color:var(--text-muted);font-size:11px">reste à recevoir</span>` : `
         <input type="number" class="${touche ? (ok ? 'qok' : 'qerr') : ''}" value="${recu}" id="qi-${cardId}-${idx}"
-          onchange="chgQtyReception('${cardId}', ${idx}, this.value, ${l.attendu})">
-        ${touche && !ok ? `<span class="etag">Δ ${recu - l.attendu}</span>` : ''}
+          onchange="chgQtyReception('${cardId}', ${idx}, this.value, ${attCol(l)})">
+        ${touche && !ok ? `<span class="etag">Δ ${recu - attCol(l)}</span>` : ''}
         ${badgeConfiance}`}
       </div></td>
       <td class="qcell">${hors ? '<span style="color:var(--text-muted);font-size:11px">hors colis</span>' : touche ? (ok ? '<span style="color:var(--ok-t)">✓</span>' : '<span style="color:var(--er-t)">✗</span>') : '<span style="color:var(--text-muted);font-size:11px">—</span>'}</td>
@@ -988,7 +1021,7 @@ function renderCarteReception(c) {
   const badge = badgeClass(c.fournisseur);
   const total = c.lignes.length;
   let recues = 0;
-  c.lignes.forEach((l, idx) => { if (getRecuActuel(cardId, idx, l) >= l.attendu) recues++; });
+  c.lignes.forEach((l, idx) => { if (getRecuActuel(cardId, idx, l) >= attCol(l)) recues++; });
   const pct = total > 0 ? Math.round((recues / total) * 100) : 0;
 
   let cardClass = 'wa', pfClass = 'wa', pillHtml = `<span class="pill p-wa"><i class="ti ti-clock" style="font-size:10px" aria-hidden="true"></i> En attente</span>`;
@@ -1319,7 +1352,7 @@ function renderPanneauColis(cardId) {
     if (estHorsColis(cardId, idx)) return;   // 3.23 : une ligne décochée n'est pas à chercher dans ce carton
     const ref = l.ipn || l.mpn || l.fournisseurRef || '—';
     if (l.annonce != null && l.annonce < l.attendu) {
-      aRegarder.push(`<strong>${ref}</strong> — le fournisseur annonce ${l.annonce} sur ${l.attendu} commandés`);
+      aRegarder.push(`<strong>${ref}</strong> — le fournisseur annonce ${l.annonce} sur ${l.attendu} à recevoir`);
     } else if (nbAnnoncees > 0 && l.annonce == null) {
       aRegarder.push(`<strong>${ref}</strong> — non annoncée sur ce bon de livraison`);
     }
@@ -1332,7 +1365,7 @@ function renderPanneauColis(cardId) {
     const hors = estHorsColis(cardId, idx);
     const recu = getRecuActuel(cardId, idx, l);
     const s = sourceLigne(cardId, idx, l);
-    const ecart = recu < l.attendu;
+    const ecart = recu < attCol(l);
     const nonAnnoncee = nbAnnoncees > 0 && l.annonce == null;
     const cls = ecart ? 'ecart' : (nonAnnoncee ? 'nonannoncee' : '');
     const refFour = l.fournisseurRef || '—';
@@ -1344,14 +1377,14 @@ function renderPanneauColis(cardId) {
         <td><span style="font-family:var(--font-mono);font-size:12px;color:var(--text-secondary)">${refFour}</span></td>
         <td><div class="ipn">${piece}</div>${secondaire ? `<div class="mpn2">${secondaire}</div>` : ''}</td>
         <td style="text-align:center"><span class="qatt" style="color:${l.annonce != null ? 'var(--pp-blue)' : 'var(--text-muted)'}">${l.annonce != null ? l.annonce : '—'}</span></td>
-        <td style="text-align:center"><span class="qatt">${l.attendu}</span></td>
-        <td style="text-align:center">${hors ? '<span style="color:var(--text-muted);font-size:11px">reste à recevoir</span>' : `<input type="number" id="pq-${cardId}-${idx}" class="${recu >= l.attendu ? 'qok' : 'qerr'}" value="${recu}"
-            onchange="chgQtyPanneau('${cardId}', ${idx}, this.value, ${l.attendu})">`}</td>
+        <td style="text-align:center"><span class="qatt">${l.attendu}</span>${libDeja(l)}</td>
+        <td style="text-align:center">${hors ? '<span style="color:var(--text-muted);font-size:11px">reste à recevoir</span>' : `<input type="number" id="pq-${cardId}-${idx}" class="${recu >= attCol(l) ? 'qok' : 'qerr'}" value="${recu}"
+            onchange="chgQtyPanneau('${cardId}', ${idx}, this.value, ${attCol(l)})">`}</td>
         <td id="ps-${cardId}-${idx}">${hors ? '<span style="color:var(--text-muted);font-size:11px">hors colis</span>' : `<span class="srcp s-${s.code}">${s.label}</span>`}</td>
       </tr>`;
   }).join('');
 
-  const nbEcarts = lignes.filter((l, idx) => !estHorsColis(cardId, idx) && getRecuActuel(cardId, idx, l) < l.attendu).length;
+  const nbEcarts = lignes.filter((l, idx) => !estHorsColis(cardId, idx) && getRecuActuel(cardId, idx, l) < attCol(l)).length;
   const nbHorsP = lignes.filter((l, idx) => estHorsColis(cardId, idx)).length;
   const colisP = colisConnusCarte(c);
   const barreColisP = (colisP.length > 1 || (colisP.length === 1 && colisP[0].n < total) || nbHorsP > 0)
@@ -1510,12 +1543,17 @@ function validerReceptionClick(cardId) {
   const lignes = c.lignes.map((l, idx) => ({ l, idx })).filter(o => !estHorsColis(cardId, o.idx)).map(({ l, idx }) => ({
     ipn: l.ipn, mpn: l.mpn, fournisseur: l.fournisseur,
     fournisseurRef: l.fournisseurRef || '', designators: l.designators || '',
-    attendu: l.attendu, recu: getRecuActuel(cardId, idx, l),
+    // 3.24 : recu = TOTAL écrit dans la feuille (déjà reçu + ce colis) ; colis = ce qui est dans le carton.
+    attendu: (l.attenduLigne != null ? l.attenduLigne : l.attendu),
+    recu: (l.dejaRecu || 0) + getRecuActuel(cardId, idx, l),
+    colis: getRecuActuel(cardId, idx, l), dejaRecu: (l.dejaRecu || 0), attenduColis: attCol(l),
     annonce: (l.annonce != null ? l.annonce : ''),
     source: sourceLigne(cardId, idx, l).code
   }));
   if (!lignes.length) { toast('Aucune ligne cochée « dans le colis » : rien à valider', 'twarn'); return; }
-  const ecarts = lignes.filter(l => l.recu < l.attendu);
+  // 3.24 : un écart compare le carton à ce qu'on attendait DANS CE COLIS (BL, sinon reste à recevoir).
+  const ecarts = lignes.filter(l => l.colis < l.attenduColis)
+    .map(l => Object.assign({}, l, { attendu: l.attenduColis, recu: l.colis }));
 
   if (ecarts.length > 0) {
     ECART_EN_ATTENTE = { cardId, c, lignes, ecarts, horsColis };
