@@ -561,7 +561,9 @@ input[type="number"].qerr { border-color: var(--er-t); background: rgba(163,45,4
    = 210 écrits (cas HORIBA SO2609-472, 215079-8, perdu le 22/12 parce que la feuille gardait le plus grand).
    Un écart se calcule contre ce que le BL annonce pour ce colis, sinon contre le reste à recevoir, plus contre
    la ligne entière (RS 100 sur 200 annoncés à 100 : pas un écart). */
-const APP_VERSION = "3.24";
+/* 3.25 — 22/12/2026 : le n° de colis annoncé (bl) part avec chaque ligne validée, pour que la réclamation
+   fournisseur réponde au bon avis d'expédition quand une affaire a plusieurs colis chez le même fournisseur. */
+const APP_VERSION = "3.25";
 const APP_DATE = "22/12/2026";
 const BOITE_FOURNISSEURS = 'cablage1@gmail.com';
 document.title = `Proto Process — Appro V2 — v${APP_VERSION} — ${APP_DATE}`;
@@ -1547,7 +1549,7 @@ function validerReceptionClick(cardId) {
     attendu: (l.attenduLigne != null ? l.attenduLigne : l.attendu),
     recu: (l.dejaRecu || 0) + getRecuActuel(cardId, idx, l),
     colis: getRecuActuel(cardId, idx, l), dejaRecu: (l.dejaRecu || 0), attenduColis: attCol(l),
-    annonce: (l.annonce != null ? l.annonce : ''),
+    annonce: (l.annonce != null ? l.annonce : ''), bl: l.bl_email || '',
     source: sourceLigne(cardId, idx, l).code
   }));
   if (!lignes.length) { toast('Aucune ligne cochée « dans le colis » : rien à valider', 'twarn'); return; }
